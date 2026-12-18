@@ -10,7 +10,7 @@ _Нет._
 
 ## Запланировано
 
-_Нет._
+- T-005 — Места покупок
 
 ## На паузе
 
@@ -20,6 +20,7 @@ _Нет._
 
 | ID | Задача | Файл | Итог |
 | --- | --- | --- | --- |
+| T-004 | Иконки продуктов | [T-004](tasks/T-004-icons.md) | По словам в названии |
 | T-001 | Запуск сайта и публикация репозитория | — | <https://5ka.big-black.store>, <https://github.com/AsianMoscow/5ka-shopping-list> |
 | T-002 | Правила для ИИ-агентов | — | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` |
 | T-003 | Контекст и трекер задач | [T-003](tasks/T-003-context-and-tasks.md) | `CONTEXT.md`, `TASKS.md`, `tasks/` |

@@ -52,6 +52,8 @@ h2{font-size:20px;letter-spacing:-.6px;font-weight:800}
 .circle{display:grid;place-items:center;border:2px solid #bac9bf;border-radius:50%;width:25px;height:25px;color:white}
 .circle svg{width:18px;stroke-width:3}
 .name{justify-content:flex-start;flex:1;align-self:stretch;text-align:left;overflow-wrap:anywhere;font-weight:650;font-size:16px;letter-spacing:-.25px}
+.name img{width:21px;height:21px;flex:none}
+.row .name,.name span{min-width:0}
 .step{position:relative;flex:none}
 .step:before{background:#f4f6f1;inset:5px 0;border-radius:12px}
 .step button{font-size:14px;min-width:37px;font-weight:700}

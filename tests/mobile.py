@@ -19,6 +19,16 @@ def check(browser):
     expect(find(".row")).to_have_count(10)
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
+    for text, code in [('Свежая морковь','1f955'), ('Молотый кофе','2615'), ('СЫР треугольничком','1f9c0')]:
+        find("#entry").fill(text)
+        expect(find("#category img")).to_have_attribute("src", f"/food/{code}.svg")
+    expect(find("#category")).to_have_attribute("title", "Молочные и яйца")
+    find("#entry").press("Enter")
+    cheese = find(".row").filter(has_text="треугольничком")
+    expect(cheese.locator("img")).to_have_attribute("src", "/food/1f9c0.svg")
+    expect(find("#chips button").filter(has_text="треугольничком").locator("img")).to_have_attribute("src", "/food/1f9c0.svg")
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    find("#toast button").tap()
     find("#mode").tap()
     find(".name").first.tap()
     expect(find("#progress")).to_contain_text("4 из 10")
@@ -33,7 +43,7 @@ def check(browser):
     find("#menu").tap()
     find("#clearBought").tap()
     expect(find(".row")).to_have_count(7)
-    find("#chips button").first.tap()
+    find("#chips button").filter(has_text="Хлеб").tap()
     expect(find(".row").filter(has_text="Хлеб")).to_contain_text("2 шт")
     find("#entry").fill("Кефир 1,5 л")
     find("#entry").press("Enter")

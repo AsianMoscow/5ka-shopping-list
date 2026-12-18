@@ -21,6 +21,26 @@ const safe = str => str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
 const amount = item => `${String(item.qty).replace('.',',')} ${item.unit}`
 const classify = name => categories.findIndex(c => c[3].test(name.toLowerCase()))
+const productIcons = [
+  [/^сыр(а|у|ом|ы|ок|ки)?$/, '1f9c0'], [/^яй(ц|к)/,'1f95a'],
+  [/^молок/,'1f95b'], [/^хлеб/,'1f35e'], [/^круассан/,'1f950'],
+  [/^банан/,'1f34c'], [/^яблок/,'1f34e'], [/^огур/,'1f952'],
+  [/^(помидор|томат)/,'1f345'], [/^морков/,'1f955'], [/^карто/,'1f954'],
+  [/^броккол/,'1f966'], [/^(салат|зелень|капуст)/,'1f96c'],
+  [/^(макарон|спагетти|паста$)/,'1f35d'], [/^рис(а|ом)?$/,'1f35a'],
+  [/^масл[оа]$/,'1f9c8'], [/^(стейк|говяд|свин|мяс)/,'1f969'],
+  [/^(куриц|курин|индей)/,'1f357'], [/^(рыб|лосос|форел|семг|тун[ец])/,'1f41f'],
+  [/^вод[ауые]$/,'1f4a7'], [/^(кофе|чай$)/,'2615'], [/^сок(а|и)?$/,'1f9c3'],
+  [/^шоколад/,'1f36b'], [/^губк/,'1f9fc'], [/^(шампун|гель)/,'1f9f4'],
+  [/^(коробк|посылк)/,'1f4e6']
+]
+function productIcon(name, category=classify(name)){
+  for (const word of name.toLowerCase().replaceAll('ё','е').split(/[^\p{L}]+/u)){
+    const match = productIcons.find(([pattern])=>pattern.test(word))
+    if (match) return match[1]
+  }
+  return categories[category][1]
+}
 const folded = new Set()
 let {items, chips, queue} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
 let busy = false, shopping = false, editing, manual, toastTimer
@@ -90,7 +110,7 @@ function row(item){
   const name = safe(item.name)
   return `<div class="row ${item.bought?'done':''}" data-id="${safe(item.id)}">
     <button class="check" aria-label="${item.bought?'Вернуть':'Куплено'}: ${name}" aria-pressed="${!!item.bought}"><span class="circle">${item.bought?icon('tick'):''}</span></button>
-    <button class="name" title="${shopping?'Отметить':'Изменить товар'}">${name}</button>
+    <button class="name" title="${shopping?'Отметить':'Изменить товар'}">${food(productIcon(item.name,item.category))}<span>${name}</span></button>
     <div class="step">
       <button data-step="-1" aria-label="Уменьшить: ${name}">${icon('minus')}</button>
       <button class="amount" title="Изменить количество">${amount(item)}</button>
@@ -107,7 +127,7 @@ function render(){
   $('clearBought').disabled = !done.length
   const suggestions = [...new Set([...chips,...Object.keys(defaults)])]
   $('chips').innerHTML = suggestions.map(name => {
-    const code = Object.hasOwn(defaults,name) ? defaults[name] : categories[classify(name)][1]
+    const code = productIcon(name)
     return `<button>${food(code)}${safe(name)}${icon('plus')}</button>`
   }).join('')
   let html = ''
@@ -244,7 +264,7 @@ $('add').onsubmit = e => {
 function hint(){
   const text = $('entry').value.trim()
   const k = manual ?? (text ? classify(text) : null)
-  $('category').innerHTML = k==null ? icon('pen') : food(categories[k][1])
+  $('category').innerHTML = k==null ? icon('pen') : food(productIcon(text,k))
   $('category').title = k==null ? 'Выбрать категорию' : categories[k][0]
 }
 $('entry').oninput = () => {

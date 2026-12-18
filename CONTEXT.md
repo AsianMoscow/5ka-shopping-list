@@ -18,7 +18,7 @@ _Обновлено: 2026-12-18_
 ## Архитектура
 
 - `frontend/` — vanilla HTML/CSS/JS без сборщика; шрифт Manrope, Twemoji и иллюстрации локальные.
-- `frontend/sw.js` — кэш оболочки (`shopping-v2`) и офлайн-режим; при изменении статики поднимать `version`.
+- `frontend/sw.js` — кэш `shopping-v3`; при изменении статики поднимать `version`. Иконки выбирает `productIcon` по словам в названии.
 - `frontend/app.js` — интерфейс, категории и разбор ввода, оптимистичные изменения, очередь в `localStorage` (`basket-v1`), синхронизация раз в 5 секунд при видимой вкладке.
 - `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`; `GET /api/items`, идемпотентный `POST /api/items`; статика отдаётся из `frontend/`.
 - `deploy/5ka.service` — systemd-служба от пользователя `opencode`; `deploy/Caddyfile` — блок сайта для Caddy.
