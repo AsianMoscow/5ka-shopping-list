@@ -43,12 +43,85 @@ function productIcon(name, category=classify(name)){
 }
 const folded = new Set()
 // Stable IDs stored in SQLite. Display unassigned items last.
-const stores = ['Без магазина','Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный']
-const badges = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟']
-const storeOrder = [1,2,3,4,5,6,7,8,0]
+const symbols = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟','💊','🏪','🥩','🧀','☕','🐾','🌷','🎁','🏠','🚗','📦']
+const initialPlaces = ['Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный','Аптека']
+  .map((name,i)=>({name,id:i+1,badge:symbols[i+1]}))
+const unassigned = {name:'Без магазина',id:0,badge:'🛒'}
 let selectedStore = 0
-$('store').innerHTML = stores.map((name,id)=>`<option value="${id}">${name}</option>`).join('')
-$('stores').innerHTML = stores.map((name,id)=>`<button type="button" aria-pressed="${id===0}" data-store="${id}">${name}</button>`).join('')
+let editingPlace
+function renderPlaces(){
+  const all = [unassigned,...places]
+  if (!all.some(p=>p.id===selectedStore)) selectedStore = 0
+  const previous = +$('store').value
+  $('store').innerHTML = all.map(({name,id,badge})=>`<option value="${id}">${safe(badge)} ${safe(name)}</option>`).join('')
+  $('store').value = all.some(p=>p.id===previous)?previous:0
+  $('stores').innerHTML = all.map(({name,id,badge})=>`<button type="button" aria-pressed="${id===selectedStore}" data-store="${id}">${safe(badge)} ${safe(name)}</button>`).join('')
+  $('placeList').innerHTML = places.map(({name,id,badge},i)=>`<div data-id="${id}">
+    <button data-action="edit">${safe(badge)} ${safe(name)}</button>
+    <button data-action="up" aria-label="Выше: ${safe(name)}" ${i?'':'disabled'}>↑</button>
+    <button data-action="down" aria-label="Ниже: ${safe(name)}" ${i===places.length-1?'disabled':''}>↓</button>
+  </div>`).join('')
+}
+function changePlace(action,place){
+  const index = places.findIndex(p=>p.id===place.id)
+  if (index<0 && action!=='create') return
+  if (action==='create') places.push(place)
+  else if (action==='rename') places[index]=place
+  else if (action==='remove'){
+    places.splice(index,1)
+    items = items.map(i=>i.store===place.id?{...i,store:0}:i)
+    folded.delete(0)
+  } else {
+    const next = index+(action==='up'?-1:1)
+    if (!places[next]) return
+    places.splice(next,0,...places.splice(index,1))
+  }
+  queue.push({id:uid(),action,store:place.id,name:place.name,badge:place.badge})
+  save()
+  renderPlaces()
+  render()
+  sync()
+}
+function openPlace(place){
+  editingPlace = place
+  $('placeTitle').textContent = place?'Изменить место':'Новое место'
+  $('placeName').value = place?.name??''
+  $('placeName').setCustomValidity('')
+  $('placeBadge').value = place?.badge??'🏪'
+  $('deletePlace').hidden = !place
+  $('place').showModal()
+}
+$('manage').onclick = ()=>{
+  $('options').close()
+  $('places').showModal()
+}
+$('placeBadge').innerHTML = symbols.map(s=>`<option>${s}</option>`).join('')
+$('newPlace').onclick = ()=>openPlace(null)
+$('placeList').onclick = e=>{
+  const button = e.target.closest('button')
+  if (!button) return
+  const p = places.find(p=>p.id===+button.parentElement.dataset.id)
+  if (button.dataset.action==='edit') openPlace(p)
+  else changePlace(button.dataset.action,p)
+}
+$('placeName').oninput = ()=>$('placeName').setCustomValidity('')
+$('placeForm').onsubmit = e=>{
+  e.preventDefault()
+  const field = $('placeName'), name = field.value.trim()
+  if (!name || [unassigned,...places].some(p=>p.id!==editingPlace?.id && p.name.toLowerCase()===name.toLowerCase())){
+    field.setCustomValidity(name?'Такое место уже есть':'Введите название')
+    return field.reportValidity()
+  }
+  // Assign an ID locally so offline items can reference a new place immediately.
+  const id = editingPlace?.id ?? parseInt(crypto.randomUUID().replaceAll('-','').slice(0,12),16)+10
+  changePlace(editingPlace?'rename':'create',{id,name,badge:$('placeBadge').value})
+  $('place').close()
+}
+$('deletePlace').onclick = ()=>{
+  if (!confirm(`Удалить «${editingPlace.name}»? Товары перейдут в «Без магазина».`)) return
+  changePlace('remove',editingPlace)
+  $('place').close()
+}
 $('stores').onclick = event=>{
   const btn = event.target.closest('button')
   if (!btn) return
@@ -56,13 +129,14 @@ $('stores').onclick = event=>{
   for (const chip of $('stores').children) chip.setAttribute('aria-pressed',chip===btn)
   btn.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-let {items, chips, queue} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
+let {items, chips, queue, places=initialPlaces} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
+renderPlaces()
 let busy = false, editing, manual, toastTimer
 let shopping = localStorage.getItem('shopping-mode') === '1'
 let loaded = !!localStorage.getItem('basket-v1')
 
 function save(){
-  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue}))
+  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue,places}))
 }
 
 // Keep edits in order, even when a request times out while the phone is offline.
@@ -72,7 +146,7 @@ async function sync(){
   try {
     do {
       const op = queue[0]
-      const response = await fetch('/api/items',{
+      const response = await fetch(op?.store?'/api/stores':'/api/items',{
         method:op?'POST':'GET', body:JSON.stringify(op),
         headers:{'Content-Type':'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000)
       })
@@ -80,7 +154,13 @@ async function sync(){
       const state = await response.json()
       if (op) queue.shift()
       if (!queue.length) {
-        const changed = !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
+        const placesChanged = state.stores && JSON.stringify(places)!==JSON.stringify(state.stores)
+        if (placesChanged){
+          places = state.stores
+          renderPlaces()
+          if (editingPlace && $('place').open && !places.some(p=>p.id===editingPlace.id)) $('place').close()
+        }
+        const changed = placesChanged || !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
         items = state.items
         chips = state.chips
         loaded = true
@@ -157,15 +237,15 @@ function render(){
   if (loaded && done.length===items.length) html = items.length ?
     '<div class="empty"><h2>Всё куплено!</h2>Можно идти на кассу</div>' :
     '<div class="empty"><h2>Список пока пуст</h2>Нажмите на подсказку или напишите внизу, что купить.</div>'
-  for (const k of [...storeOrder,stores.length]){
-    const bought = k===stores.length
+  for (const {id:k,name,badge} of [...places,unassigned,{id:-1,name:'Куплено'}]){
+    const bought = k===-1
     const group = bought ? done : items.filter(i=>!i.bought && (i.store??0)===k)
     if (!group.length) continue
-    const label = bought ? 'Куплено' : stores[k]
+    const label = safe(name)
     const open = !folded.has(k)
     html += `<section class="card">
       <button class="heading" data-k="${k}" aria-expanded="${open}">
-        <span class="badge" aria-hidden="true">${bought?icon('tick'):badges[k]}</span>
+        <span class="badge" aria-hidden="true">${bought?icon('tick'):safe(badge)}</span>
         ${label}<span class="count">${group.length}</span>${icon('down')}
       </button>${open ? group.map(row).join('') : ''}</section>`
   }
@@ -223,7 +303,7 @@ $('list').onclick = event => {
   }
   const item = items.find(i=>i.id===event.target.closest('.row')?.dataset.id)
   if (!item) return
-  if (shopping || btn?.classList.contains('check')) return toggle(item)
+  if (shopping) return toggle(item)
   if (btn?.dataset.step){
     const step = ['г','мл'].includes(item.unit) ? 50 : 1
     const qty = +(item.qty + step*Number(btn.dataset.step)).toFixed(2)
@@ -322,10 +402,10 @@ document.querySelectorAll('dialog').forEach(dialog=>{
   }
 })
 $('share').onclick = async () => {
-  const sections = storeOrder.map(id=>{
+  const sections = [...places,unassigned].map(({id,name})=>{
     const rows = items.filter(i=>(i.store??0)===id)
     if (!rows.length) return ''
-    return stores[id]+'\n'+rows.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
+    return name+'\n'+rows.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
   })
   const text = ['Покупки на сегодня',...sections.filter(Boolean)].join('\n\n')
   if (navigator.share){

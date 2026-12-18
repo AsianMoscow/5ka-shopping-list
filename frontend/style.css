@@ -96,6 +96,14 @@ dialog::backdrop{background:#112e2359;backdrop-filter:blur(3px)}
 dialog h2{margin-bottom:18px}
 dialog button:not(.close){width:100%;border-radius:14px;min-height:50px}
 .danger{color:#ba4237}
+body:not(.shopping) .row .check{display:none}
+#placeList>div{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;border-bottom:1px solid var(--line)}
+#placeList button:first-child{justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+#placeList button:disabled{opacity:.25}
+#placeList button{font-size:16px}
+.heading{overflow-wrap:anywhere}
+.badge{overflow:hidden}
+#places h2,#place h2{padding-right:30px}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 #grid button{font-size:13px;flex-direction:column;background:var(--paper);padding:8px}
 #grid img{width:26px}

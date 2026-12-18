@@ -11,14 +11,14 @@ _Обновлено: 2026-12-18_
 ## Текущее состояние
 
 - Production работает: <https://5ka.big-black.store> (HTTPS Let's Encrypt, редирект с HTTP через Caddy).
-- Служба `5ka` слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite`, схема v2. Группировка по `store` (1–8, затем 0 без места), купленное отдельно.
+- Служба `5ka` слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite`, схема v3. Места в `stores` редактируются через `POST /api/stores` с общей офлайн-очередью. Группы по порядку мест, затем 0 без места и купленное.
 - Репозиторий публичный, ветка `main`, remote `origin` — <https://github.com/AsianMoscow/5ka-shopping-list>.
 - Мобильный тест `tests/mobile.py` проходит.
 
 ## Архитектура
 
 - `frontend/` — vanilla HTML/CSS/JS без сборщика; шрифт Manrope, Twemoji и иллюстрации локальные.
-- `frontend/sw.js` — кэш `shopping-v5`; при изменении статики поднимать `version`. Иконки выбирает `productIcon` по словам в названии.
+- `frontend/sw.js` — кэш `shopping-v6`; при изменении статики поднимать `version`. Иконки выбирает `productIcon` по словам в названии.
 - «Иду в магазин» скрывает ввод и подсказки. Режим хранится локально (`shopping-mode`), пустой список возвращает редактирование.
 - `frontend/app.js` — интерфейс, категории и разбор ввода, оптимистичные изменения, очередь в `localStorage` (`basket-v1`), синхронизация раз в 5 секунд при видимой вкладке.
 - `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`; `GET /api/items`, идемпотентный `POST /api/items`; статика отдаётся из `frontend/`.

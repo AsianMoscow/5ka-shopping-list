@@ -46,6 +46,21 @@ with database() as db:
     if db.execute("PRAGMA user_version").fetchone()[0] == 1:
         db.execute("ALTER TABLE items ADD COLUMN store INTEGER NOT NULL DEFAULT 0 CHECK(store BETWEEN 0 AND 8)")
         db.execute("PRAGMA user_version=2")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 2:
+        db.execute("""CREATE TABLE stores(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+                    badge TEXT NOT NULL, position INTEGER NOT NULL)""")
+        initial = [("Строительный магазин","🛠️"), ("Рынок","🥬"), ("Пятёрочка","🛍️"),
+                   ("Кафе-пекарня","🥐"), ("Магнит","🧲"), ("Магнит Косметик","🧴"),
+                   ("КБ","🍷"), ("Рыбный","🐟"), ("Аптека","💊")]
+        db.executemany("INSERT INTO stores VALUES(?,?,?,?)",
+                       [(i, name, badge, i) for i, (name, badge) in enumerate(initial, 1)])
+        # Replace the fixed 0..8 constraint inside the migration transaction.
+        db.execute("""CREATE TABLE items_v3(id TEXT PRIMARY KEY, name TEXT, qty REAL,
+                    unit TEXT, category INTEGER, bought INTEGER, store INTEGER NOT NULL DEFAULT 0)""")
+        db.execute("INSERT INTO items_v3 SELECT * FROM items ORDER BY rowid")
+        db.execute("DROP TABLE items")
+        db.execute("ALTER TABLE items_v3 RENAME TO items")
+        db.execute("PRAGMA user_version=3")
 
 
 class Item(BaseModel):
@@ -56,7 +71,7 @@ class Item(BaseModel):
     unit: Literal["шт", "кг", "г", "л", "мл", "уп", "связка"]
     category: int = Field(ge=0, le=10)
     bought: bool
-    store: int = Field(default=0, ge=0, le=8)
+    store: int = Field(default=0, ge=0, le=2**53-1)
 
 
 class Change(BaseModel):
@@ -67,6 +82,7 @@ class Change(BaseModel):
 
 def snapshot(db):
     return {"items": [dict(row) for row in db.execute("SELECT * FROM items ORDER BY rowid")],
+            "stores": [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")],
             "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")]}
 
 
@@ -78,12 +94,16 @@ def read(response: Response):
 
 
 @app.post("/api/items")
-def apply(change: Change):
+def apply(change: Change, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     # A phone may retry an offline operation after losing the response.
     with database() as db:
         if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
+            valid = {row[0] for row in db.execute("SELECT id FROM stores")}
             for item in change.items:
                 data = item.model_dump()
+                if item.store not in valid:
+                    data["store"] = 0
                 if change.action in ("add", "restore"):
                     db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store)
                                   VALUES(:id,:name,:qty,:unit,:category,:bought,:store)""", data)
@@ -102,6 +122,41 @@ def apply(change: Change):
                         data["store"] = None
                     db.execute("""UPDATE items SET name=:name,qty=:qty,unit=:unit,
                                   category=:category,store=COALESCE(:store,store) WHERE id=:id""", data)
+        return snapshot(db)
+
+
+class StoreChange(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    id: str = Field(min_length=1, max_length=50)
+    action: Literal["create", "rename", "up", "down", "remove"]
+    store: int = Field(ge=1, le=2**53-1)
+    name: str = Field(min_length=1, max_length=40)
+    badge: str = Field(min_length=1, max_length=12)
+
+
+@app.post("/api/stores")
+def update_store(change: StoreChange, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    key = change.store
+    with database() as db:
+        if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
+            if change.action == "create":
+                db.execute("""INSERT OR IGNORE INTO stores
+                            SELECT ?,?,?,COALESCE(MAX(position),0)+1 FROM stores""",
+                           (key, change.name, change.badge))
+            elif change.action == "rename":
+                db.execute("UPDATE stores SET name=?,badge=? WHERE id=?", (change.name, change.badge, key))
+            elif change.action == "remove":
+                db.execute("UPDATE items SET store=0 WHERE store=?", (key,))
+                db.execute("DELETE FROM stores WHERE id=?", (key,))
+            else:
+                ids = [r[0] for r in db.execute("SELECT id FROM stores ORDER BY position,id")]
+                if key in ids:
+                    i = ids.index(key)
+                    j = i + (1 if change.action == "down" else -1)
+                    if 0 <= j < len(ids):
+                        ids[i], ids[j] = ids[j], ids[i]
+                        db.executemany("UPDATE stores SET position=? WHERE id=?", enumerate(ids, 1))
         return snapshot(db)
 
 

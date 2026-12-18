@@ -56,10 +56,25 @@
 </div>
 <dialog id="options">
   <button class="close" aria-label="Закрыть">×</button><h2>Мои покупки</h2>
+  <button id="manage">Места покупки</button>
   <button id="clearBought">Удалить купленное</button>
   <button id="clearAll" class="danger">Очистить список</button>
 </dialog>
 <dialog id="picker"><button class="close" aria-label="Закрыть">×</button><h2>Категория</h2><div id="grid"></div></dialog>
+<dialog id="places">
+  <button class="close" aria-label="Закрыть">×</button><h2>Места покупки</h2>
+  <button class="primary" id="newPlace">+ Добавить место</button>
+  <div id="placeList"></div>
+</dialog>
+<dialog id="place">
+  <button class="close" aria-label="Закрыть">×</button><h2 id="placeTitle">Новое место</h2>
+  <form id="placeForm">
+    <label>Название<input id="placeName" required maxlength="40" autocomplete="off"></label>
+    <label>Значок<select id="placeBadge"></select></label>
+    <button class="primary">Сохранить</button>
+    <button type="button" class="danger" id="deletePlace">Удалить место</button>
+  </form>
+</dialog>
 <dialog id="edit">
   <button class="close" aria-label="Закрыть">×</button><h2>Изменить товар</h2>
   <form id="details">
