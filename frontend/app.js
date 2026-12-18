@@ -1,0 +1,300 @@
+'use strict'
+const $ = id => document.getElementById(id)
+const categories = [
+  ['Овощи и фрукты','1f966','#e4f5d9',/помид|томат|огур|банан|яблок|груш|капуст|броккол|морков|карто|перец|зелень|лук|чеснок|салат|авокад|ягод|лимон|мандарин|апельсин|гриб|св[её]кл|виноград|киви|кабач/],
+  ['Молочные и яйца','1f95b','#e2f2ff',/молок|сыр|яйц|творог|йогурт|кефир|ряжен|сметан|сливк|масло слив|сливочное/],
+  ['Хлеб и выпечка','1f35e','#fff0d6',/хлеб|булоч|лаваш|батон|багет|круассан/],
+  ['Мясо и птица','1f357','#ffe8df',/куриц|курин|мяс|фарш|говяд|свин|индей|колбас|сосиск|ветчин|бекон/],
+  ['Бакалея','1f35a','#fbefd8',/рис|греч|макарон|овсян|мука|соль|сахар|масло|спагетти|крупа|соус|майонез/],
+  ['Напитки','1f9c3','#e1f4f4',/вода|воду|сок|чай|кофе|кола|лимонад|квас/],
+  ['Сладости','1f36b','#fce4ec',/торт|шоколад|конфет|печень[ея]|морожен|вафл/],
+  ['Бытовая химия','1f9fc','#e4edff',/порошок|средство|губк|чистящ|посуд/],
+  ['Гигиена','1f9f4','#f3e8fc',/шампун|мыло|зубн|туалет|салфет|дезодорант|гель/],
+  ['Рыба и морепродукты','1f41f','#e3f2ff',/рыб|лосос|форел|кревет|с[её]мг|тунец|треск|сел[её]д/],
+  ['Прочее','1f4e6','#f3eee2',/.*/],
+]
+const defaults = {'Хлеб':'1f35e','Молоко':'1f95b','Яйца':'1f95a','Бананы':'1f34c','Сыр':'1f9c0','Яблоки':'1f34e','Огурцы':'1f952','Помидоры':'1f345','Вода':'1f4a7','Кофе':'2615'}
+const units = ['шт','кг','г','л','мл','уп','связка']
+const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`
+const food = code => `<img alt="" src="/food/${code}.svg">`
+const safe = str => str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+const amount = item => `${String(item.qty).replace('.',',')} ${item.unit}`
+const classify = name => categories.findIndex(c => c[3].test(name.toLowerCase()))
+const folded = new Set()
+let {items, chips, queue} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
+let busy = false, shopping = false, editing, manual, toastTimer
+let loaded = !!localStorage.getItem('basket-v1')
+
+function save(){
+  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue}))
+}
+
+// Keep edits in order, even when a request times out while the phone is offline.
+async function sync(){
+  if (busy) return
+  busy = true
+  try {
+    do {
+      const op = queue[0]
+      const response = await fetch('/api/items',{
+        method:op?'POST':'GET', body:JSON.stringify(op),
+        headers:{'Content-Type':'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000)
+      })
+      if (!response.ok) throw Error(response.status)
+      const state = await response.json()
+      if (op) queue.shift()
+      if (!queue.length) {
+        const changed = !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
+        items = state.items
+        chips = state.chips
+        loaded = true
+        if (changed) render()
+      }
+      save()
+      $('status').textContent = ''
+    } while (queue.length)
+  } catch (e) {
+    $('status').textContent = queue.length ? 'Нет связи с сервером. Изменения сохранены на телефоне.' : 'Нет связи с сервером'
+    if (!loaded) $('progress').textContent = 'Список пока недоступен'
+  } finally {busy = false}
+}
+
+function change(action, rows){
+  if (!rows.length) return
+  queue.push({id:uid(),action,items:rows})
+  if (action === 'delete') {
+    items = items.filter(i => !rows.includes(i))
+  } else if (action === 'add' || action === 'restore') {
+    items.push(...rows)
+  } else {
+    items = items.map(i => rows.find(r => r.id === i.id) || i)
+  }
+  loaded = true
+  save()
+  render()
+  sync()
+}
+
+function toast(text, undo){
+  const box = $('toast'), btn = box.querySelector('button')
+  clearTimeout(toastTimer)
+  box.querySelector('span').textContent = text
+  box.hidden = false
+  btn.hidden = !undo
+  btn.onclick = () => {box.hidden = true; undo()}
+  toastTimer = setTimeout(()=>box.hidden = true,undo ? 6500 : 2200)
+}
+
+function row(item){
+  const name = safe(item.name)
+  return `<div class="row ${item.bought?'done':''}" data-id="${safe(item.id)}">
+    <button class="check" aria-label="${item.bought?'Вернуть':'Куплено'}: ${name}" aria-pressed="${!!item.bought}"><span class="circle">${item.bought?icon('tick'):''}</span></button>
+    <button class="name" title="${shopping?'Отметить':'Изменить товар'}">${name}</button>
+    <div class="step">
+      <button data-step="-1" aria-label="Уменьшить: ${name}">${icon('minus')}</button>
+      <button class="amount" title="Изменить количество">${amount(item)}</button>
+      <button data-step="1" aria-label="Увеличить: ${name}">${icon('plus')}</button>
+    </div>
+  </div>`
+}
+
+function render(){
+  const done = items.filter(i=>i.bought)
+  $('progress').innerHTML = items.length ? `Куплено <b>${done.length} из ${items.length}</b>` : 'Добавьте первый товар'
+  $('bar').style.width = `${100*done.length/(items.length||1)}%`
+  $('share').disabled = $('clearAll').disabled = !items.length
+  $('clearBought').disabled = !done.length
+  const suggestions = [...new Set([...chips,...Object.keys(defaults)])]
+  $('chips').innerHTML = suggestions.map(name => {
+    const code = Object.hasOwn(defaults,name) ? defaults[name] : categories[classify(name)][1]
+    return `<button>${food(code)}${safe(name)}${icon('plus')}</button>`
+  }).join('')
+  let html = ''
+  if (loaded && done.length===items.length) html = items.length ?
+    '<div class="empty"><h2>Всё куплено!</h2>Можно идти на кассу</div>' :
+    '<div class="empty"><h2>Список пока пуст</h2>Нажмите на подсказку или напишите внизу, что купить.</div>'
+  for (let k=0;k<=categories.length;k++){
+    const bought = k===categories.length
+    const group = bought ? done : items.filter(i=>!i.bought && i.category===k)
+    if (!group.length) continue
+    const [label,code,color] = categories[k] || ['Куплено',null,'#d7f3dc']
+    const open = !folded.has(k)
+    html += `<section class="card">
+      <button class="heading" data-k="${k}" aria-expanded="${open}">
+        <span class="badge" style="background:${color}">${code?food(code):icon('tick')}</span>
+        ${label}<span class="count">${group.length}</span>${icon('down')}
+      </button>${open ? group.map(row).join('') : ''}</section>`
+  }
+  $('list').innerHTML = html
+}
+
+function remove(rows){
+  change('delete',rows)
+  toast(rows.length===1 ? 'Товар удалён' : `Удалено: ${rows.length}`,()=>change('restore',rows))
+}
+
+function toggle(item){
+  const updated = {...item,bought: item.bought?0:1}
+  change('toggle',[updated])
+  navigator.vibrate?.(12)
+  toast(updated.bought ? `Куплено: ${item.name}` : `В списке: ${item.name}`,()=>change('toggle',[item]))
+}
+
+function edit(item){
+  editing = item.id
+  $('product').value = item.name
+  $('group').value = item.category
+  $('number').value = item.qty
+  $('unit').value = item.unit
+  $('edit').showModal()
+}
+
+$('group').innerHTML = categories.map(([label],k)=>`<option value="${k}">${label}</option>`).join('')
+$('unit').innerHTML = units.map(u=>`<option>${u}</option>`).join('')
+$('details').onsubmit = e => {
+  e.preventDefault()
+  const name = $('product').value.trim(), qty = Number($('number').value.replace(',','.'))
+  if (!name) return $('product').focus()
+  if (qty<.01 || qty>99999) return $('number').select()
+  const item = items.find(i=>i.id===editing)
+  $('edit').close()
+  if (!item) return toast('Товар уже удалён')
+  const category = +$('group').value
+  folded.delete(category)
+  change('edit',[{...item,name,qty,category,unit:$('unit').value}])
+}
+$('remove').onclick = () => {
+  $('edit').close()
+  const item = items.find(i=>i.id===editing)
+  if (item) remove([item])
+}
+$('list').onclick = event => {
+  const btn = event.target.closest('button')
+  if (btn?.dataset.k !== undefined){
+    const k = +btn.dataset.k
+    folded.has(k) ? folded.delete(k) : folded.add(k)
+    return render()
+  }
+  const item = items.find(i=>i.id===event.target.closest('.row')?.dataset.id)
+  if (!item) return
+  if (shopping || btn?.classList.contains('check')) return toggle(item)
+  if (btn?.dataset.step){
+    const step = ['г','мл'].includes(item.unit) ? 50 : 1
+    const qty = +(item.qty + step*Number(btn.dataset.step)).toFixed(2)
+    if (qty<=0) return remove([item])
+    if (qty<=99999) change('quantity',[{...item,qty}])
+  } else edit(item)
+}
+let start
+$('list').ontouchstart = e => {start = e.touches[0]}
+$('list').ontouchend = e => {
+  const end = e.changedTouches[0]
+  if (!start || shopping || Math.abs(end.clientY-start.clientY)>35 || start.clientX-end.clientX<85) return
+  const item = items.find(i=>i.id===e.target.closest('.row')?.dataset.id)
+  if (item) remove([item])
+}
+
+function parse(text){
+  const match = text.trim().match(/^(.+?)\s+(\d{1,5}(?:[.,]\d{1,2})?)\s*(шт|кг|г|л|мл|уп|связка)?\.?$/i)
+  const qty = match && Number(match[2].replace(',','.'))
+  if (!qty || qty>99999) return {name:text.trim(),qty:1,unit:'шт'}
+  return {name:match[1].trim(),qty,unit:match[3]?.toLowerCase()||'шт'}
+}
+function add(text,chosen){
+  const data = parse(text)
+  if (!data.name) return $('entry').focus()
+  const category = chosen ?? classify(data.name)
+  const existing = items.find(i=>!i.bought && i.name.toLowerCase()===data.name.toLowerCase())
+  folded.delete(category)
+  if (existing && (existing.unit===data.unit || data.name===text) && (chosen==null || chosen===existing.category)){
+    folded.delete(existing.category)
+    const increment = data.name===text && ['г','мл'].includes(existing.unit) ? 50 : data.qty
+    const qty = Math.min(99999,+(existing.qty+increment).toFixed(2))
+    change('quantity',[{...existing,qty}])
+    toast(`${data.name} · ${amount({...existing,qty})}`,()=>change('quantity',[existing]))
+  } else {
+    const item = {...data,category,bought:0,id:uid()}
+    change('add',[item])
+    toast(`Добавлено: ${item.name}`,()=>change('delete',items.filter(i=>i.id===item.id)))
+  }
+}
+$('chips').onclick = e => {
+  const btn = e.target.closest('button')
+  if (btn) add(btn.textContent)
+}
+function scrollHint(){
+  const strip = $('chips')
+  const back = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2
+  $('next').classList.toggle('back',back)
+  $('next').setAttribute('aria-label',back?'К началу подсказок':'Ещё подсказки')
+}
+$('chips').onscroll = scrollHint
+$('next').onclick = () => {
+  const strip = $('chips')
+  strip.scrollLeft = $('next').classList.contains('back') ? 0 : strip.scrollLeft + strip.clientWidth*.8
+}
+$('add').onsubmit = e => {
+  e.preventDefault()
+  add($('entry').value, manual)
+  $('entry').value = ''
+  $('entry').oninput()
+  $('entry').focus()
+}
+function hint(){
+  const text = $('entry').value.trim()
+  const k = manual ?? (text ? classify(text) : null)
+  $('category').innerHTML = k==null ? icon('pen') : food(categories[k][1])
+  $('category').title = k==null ? 'Выбрать категорию' : categories[k][0]
+}
+$('entry').oninput = () => {
+  if (!$('entry').value.trim()) manual = null
+  hint()
+}
+$('grid').innerHTML = categories.map(([label,code],k)=>`<button data-k="${k}">${food(code)}${label}</button>`).join('')+'<button>Автоматически</button>'
+$('category').onclick = ()=>$('picker').showModal()
+$('grid').onclick = e => {
+  const btn = e.target.closest('button')
+  if (!btn) return
+  manual = btn.dataset.k===undefined ? null : +btn.dataset.k
+  hint()
+  $('picker').close()
+  $('entry').focus()
+}
+$('mode').onclick = () => {
+  shopping = !shopping
+  document.body.classList.toggle('shopping',shopping)
+  $('mode').setAttribute('aria-pressed',shopping)
+  $('mode').querySelector('span').textContent = shopping?'Завершить':'В магазине'
+  render()
+}
+$('menu').onclick = ()=>$('options').showModal()
+$('clearAll').onclick = () => { $('options').close(); remove(items) }
+$('clearBought').onclick = () => { $('options').close(); remove(items.filter(i=>i.bought)) }
+document.querySelectorAll('dialog').forEach(dialog=>{
+  dialog.querySelector('.close').onclick = ()=>dialog.close()
+  dialog.onclick = e=>{
+    const r = dialog.getBoundingClientRect()
+    if(e.target===dialog && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)) dialog.close()
+  }
+})
+$('share').onclick = async () => {
+  const text = 'Покупки на сегодня\n'+items.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
+  if (navigator.share){
+    try {await navigator.share({text});return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  try {await navigator.clipboard.writeText(text);toast('Список скопирован')}
+  catch {
+    $('copy').showModal()
+    const field = $('copy').querySelector('textarea')
+    field.value = text
+    field.select()
+  }
+}
+render()
+sync()
+setInterval(()=>{if(!document.hidden) sync()},5000)
+window.addEventListener('online',sync)
+window.addEventListener('focus',sync)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')

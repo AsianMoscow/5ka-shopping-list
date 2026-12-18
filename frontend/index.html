@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f7f8f2">
+  <title>Мои покупки — Сегодня</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/192.png">
+  <link rel="apple-touch-icon" href="/192.png">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="basket" viewBox="0 0 24 24"><path d="M2 10h20l-2.6 9.3A2 2 0 0 1 17.5 21h-11a2 2 0 0 1-1.9-1.7L2 10Zm4 0 4-7m8 7-4-7M9 14l.5 3m5.5-3-.5 3"/></symbol>
+  <symbol id="export" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M6 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3.6" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="cart" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6M9 20h.3M18 20h.3"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></symbol>
+</svg>
+<main>
+  <header>
+    <span class="logo"><svg><use href="#basket"/></svg></span>Мои покупки
+    <button id="share" aria-label="Поделиться списком" title="Поделиться списком"><svg><use href="#export"/></svg></button>
+    <button id="menu" aria-label="Меню"><svg><use href="#more"/></svg></button>
+  </header>
+  <section class="hero">
+    <h1>Сегодня</h1>
+    <div id="progress" aria-live="polite">Загрузка…</div>
+    <div class="track"><div id="bar"></div></div>
+    <img src="/bag.svg" alt="">
+  </section>
+  <div id="status" role="status"></div>
+  <section class="quick">
+    <div class="quick-title"><h2>Быстро добавить</h2>
+      <button id="next" aria-label="Ещё подсказки"><svg><use href="#down"/></svg></button>
+    </div>
+    <div id="chips"></div>
+  </section>
+  <div class="tools"><h2>Список покупок</h2><button id="mode" aria-pressed="false"><svg><use href="#cart"/></svg><span>В магазине</span></button></div>
+  <div id="list"></div>
+</main>
+<div class="dock">
+  <div id="toast" role="status" hidden><span></span><button>Отменить</button></div>
+  <form id="add">
+    <button type="button" id="category" aria-label="Выбрать категорию"><svg><use href="#pen"/></svg></button>
+    <input id="entry" placeholder="Что купить?" maxlength="80" autocomplete="off" aria-label="Что купить?" enterkeyhint="done">
+    <button class="primary" aria-label="Добавить"><svg><use href="#plus"/></svg></button>
+  </form>
+</div>
+<dialog id="options">
+  <button class="close" aria-label="Закрыть">×</button><h2>Мои покупки</h2>
+  <button id="clearBought">Удалить купленное</button>
+  <button id="clearAll" class="danger">Очистить список</button>
+</dialog>
+<dialog id="picker"><button class="close" aria-label="Закрыть">×</button><h2>Категория</h2><div id="grid"></div></dialog>
+<dialog id="edit">
+  <button class="close" aria-label="Закрыть">×</button><h2>Изменить товар</h2>
+  <form id="details">
+    <label>Название<input id="product" required maxlength="80"></label>
+    <label>Категория<select id="group"></select></label>
+    <div class="fields">
+      <label>Количество<input id="number" inputmode="decimal" required pattern="[0-9]{1,5}([.,][0-9]{1,2})?" title="Например, 1 или 0,5"></label>
+      <label>Единица<select id="unit"></select></label>
+    </div>
+    <button class="primary">Сохранить</button>
+    <button class="danger" id="remove" type="button">Удалить товар</button>
+  </form>
+</dialog>
+<dialog id="copy"><button class="close" aria-label="Закрыть">×</button><h2>Скопируйте список</h2><textarea readonly></textarea></dialog>
+</body>
+</html>

@@ -1,0 +1,79 @@
+"""Run with Playwright and Chromium installed: python tests/mobile.py."""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+
+def check(browser):
+    base = "http://127.0.0.1:8082/"
+    phone = browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 360, "height": 780})
+    page = phone.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(base)
+    find = page.locator
+    expect(find(".row")).to_have_count(10)
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    page.wait_for_function("navigator.serviceWorker.controller !== null")
+    find("#mode").tap()
+    find(".name").first.tap()
+    expect(find("#progress")).to_contain_text("4 из 10")
+    find("#toast button").tap()
+    expect(find("#progress")).to_contain_text("3 из 10")
+    find("#mode").tap()
+    find("#menu").tap()
+    find("#clearAll").tap()
+    expect(find(".row")).to_have_count(0)
+    find("#toast button").tap()
+    expect(find(".row")).to_have_count(10)
+    find("#menu").tap()
+    find("#clearBought").tap()
+    expect(find(".row")).to_have_count(7)
+    find("#chips button").first.tap()
+    expect(find(".row").filter(has_text="Хлеб")).to_contain_text("2 шт")
+    find("#entry").fill("Кефир 1,5 л")
+    find("#entry").press("Enter")
+    kefir = find(".row").filter(has_text="Кефир")
+    expect(kefir).to_contain_text("1,5 л")
+    kefir.locator(".name").tap()
+    expect(find("#group")).to_have_value("1")
+    find("#number").fill("2")
+    find("#details .primary").tap()
+    expect(kefir).to_contain_text("2 л")
+    page.wait_for_function("!queue.length")
+    second = browser.new_page()
+    second.goto(base)
+    expect(second.locator(".row").filter(has_text="Кефир")).to_contain_text("2 л")
+    phone.set_offline(True)
+    page.reload()
+    find("#entry").fill("Сок 3 л")
+    find("#entry").press("Enter")
+    page.reload()
+    expect(find("#list")).to_contain_text("Сок")
+    phone.set_offline(False)
+    expect(second.locator("#list")).to_contain_text("Сок", timeout=12000)
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+        server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "backend.main:app", "--port", "8082", "--no-access-log"],
+            cwd=Path(__file__).resolve().parents[1],
+            env=dict(os.environ, LIST_DB=f"{tmp}/test.sqlite", EXAMPLES="1"),
+            stderr=subprocess.PIPE, text=True)
+        try:
+            for line in server.stderr:
+                if "Uvicorn running" in line:
+                    break
+            else:
+                raise RuntimeError("Test server failed to start")
+            check(pw.chromium.launch())
+            print("OK")
+        finally:
+            server.terminate()
+            server.wait()
