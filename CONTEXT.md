@@ -49,7 +49,7 @@ _Обновлено: 2026-12-18_
 - Установленная служба: `/etc/systemd/system/5ka.service`; логи: `journalctl -u 5ka -n 50 --no-pager`.
 - Конфиг Caddy: `/etc/caddy/Caddyfile`; проверка: `caddy validate --config /etc/caddy/Caddyfile`.
 - В текущем окружении root-команды выполняются через `ssh -F /tmp/opencode/5ka_ssh_config 5ka-vps`.
-- Бэкап базы: `sqlite3 /var/lib/shopping/list.sqlite ".backup '/root/shopping-backup.sqlite'"`.
+- Базу товаров не резервировать, в том числе перед миграциями и деплоем.
 
 ## Команды
 
