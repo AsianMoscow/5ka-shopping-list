@@ -98,7 +98,7 @@ dialog::backdrop{background:#112e2359;backdrop-filter:blur(3px)}
 dialog h2{margin-bottom:18px}
 dialog button:not(.close){width:100%;border-radius:14px;min-height:50px}
 .danger{color:#ba4237}
-body:not(.shopping) .row .check{display:none}
+body:not(.shopping,.done) .row .check{display:none}
 #placeList>div{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;align-items:center;border-bottom:1px solid var(--line)}
 #placeList button:first-child{justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
 #placeList button:disabled{opacity:.25}
@@ -138,15 +138,6 @@ textarea{height:40vh}
 #finishTrip .fields button,#clearConfirm .fields button{flex:1}
 #clearConfirm .primary.danger{background:#c94b3f;border-color:#c94b3f;color:white}
 #clearConfirm .primary.danger:hover{background:#b33d32}
-#historyList{display:flex;flex-direction:column;gap:10px;max-height:60dvh;overflow:auto}
-.trip-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--paper);border-radius:16px;padding:12px 14px;min-height:auto}
-.trip-card b{font-size:15px}
-.trip-card span{font-size:14px;color:#3c6049}
-.trip-card small{font-size:13px;color:#718177;font-weight:600}
-.history-empty{display:flex;flex-direction:column;gap:4px;padding:24px 4px;color:#657668;text-align:center}
-.history-empty b{font-size:16px;color:var(--ink)}
-#tripMeta{margin:-10px 0 14px;font-size:14px;color:#657668}
-#tripBody{display:flex;flex-direction:column;gap:12px;max-height:46dvh;overflow:auto;margin-bottom:16px;padding-right:2px}
 .trip-group h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 5px}
 .trip-group h3 .badge{width:30px;height:30px;font-size:17px}
 .trip-group h3 .count{margin-left:auto}
@@ -193,3 +184,38 @@ textarea{height:40vh}
  @keyframes appear{from{transform:translateY(8px);opacity:0}}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Lists, statuses and sharing */
+body.done .quick,body.done #stores,body.done #add,body.done .dock:has(#toast[hidden]){display:none}
+body.done{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+body.overview{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+body.overview .quick,body.overview .tools,body.overview #list,body.overview #doneBar,body.overview #stores,body.overview #add,body.overview .dock:has(#toast[hidden]){display:none}
+.hero>h1,.hero>#progress,.hero>#track{max-width:74%}
+.hero h1{overflow-wrap:anywhere}
+.status-chip{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 10px;border-radius:999px;background:#ffffffc9;color:#20543a;font-size:12px;font-weight:800;line-height:1.25}
+.status-shopping{background:#fff0c9;color:#7b5300}
+.status-done{background:#dff4e7;color:#176b45}
+#listStatus{position:relative;z-index:1;margin:0 0 10px}
+.hero-link{position:relative;z-index:1;width:auto;min-height:36px;padding:0 11px;border-radius:11px;background:#ffffffc9;color:#145c39;font-size:12px;font-weight:800}
+.hero-link svg{width:16px;height:16px}
+#overview #newList{margin:14px 0 12px}
+#listCards{display:flex;flex-direction:column;gap:11px}
+.list-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:5px;width:100%;min-height:auto;padding:15px 17px;text-align:left;background:white;border:1px solid var(--line);border-radius:20px;box-shadow:0 3px 8px #2c442508}
+.list-card-head{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px}
+.list-card b{font-size:18px;letter-spacing:-.35px;overflow-wrap:anywhere}
+.list-card small{font-size:13px;color:#657668;font-weight:600;overflow-wrap:anywhere}
+.done-bar{display:flex;flex-direction:column;gap:10px;margin:14px 0 4px;padding:14px 16px;background:white;border:1px solid var(--line);border-radius:20px}
+.done-bar div{display:flex;flex-direction:column;gap:2px}
+.done-bar b{font-size:16px}
+.done-bar span{font-size:13px;color:#657668}
+.done-bar .primary{width:100%}
+.done-bar .primary svg{width:19px}
+.card.trip-group{padding:10px 18px 8px}
+.card.trip-group h3{padding:8px 0 6px;font-size:16px}
+.trip-name{display:flex;align-items:center;gap:7px}
+.trip-name img{width:20px;height:20px;flex:none}
+#listDialog .fields button{flex:1}
+@media(max-width:550px){
+ .hero>h1,.hero>#progress,.hero>#track{max-width:72%}
+ .card.trip-group{padding:8px 14px 6px}
+}

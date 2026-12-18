@@ -23,6 +23,7 @@
   <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="cart" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6M9 20h.3M18 20h.3"/></symbol>
   <symbol id="pen" viewBox="0 0 24 24"><path d="M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
 </svg>
 <main>
   <header>
@@ -31,12 +32,22 @@
     <button id="menu" aria-label="Меню"><svg><use href="#more"/></svg></button>
   </header>
   <section class="hero">
-    <h1>Сегодня</h1>
+    <h1 id="title">Сегодня</h1>
     <div id="progress" aria-live="polite">Загрузка…</div>
-    <div class="track"><div id="bar"></div></div>
+    <div id="track" class="track"><div id="bar"></div></div>
+    <span id="listStatus" class="status-chip"></span>
+    <button type="button" id="copyLink" class="hero-link" hidden><svg aria-hidden="true"><use href="#link"/></svg><span>Скопировать ссылку</span></button>
     <img src="/bag.svg" alt="">
   </section>
   <div id="status" role="status"></div>
+  <section id="overview" hidden>
+    <button class="primary" id="newList"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
+    <div id="listCards"></div>
+  </section>
+  <div id="doneBar" class="done-bar" hidden>
+    <div><b>Список завершён</b><span id="doneDate"></span></div>
+    <button id="repeatTrip" class="primary"><svg aria-hidden="true"><use href="#cart"/></svg>Повторить покупки</button>
+  </div>
   <section class="quick">
     <div class="quick-title"><h2>Быстро добавить</h2>
       <button id="next" aria-label="Ещё подсказки"><svg><use href="#down"/></svg></button>
@@ -57,12 +68,24 @@
 </div>
 <dialog id="options">
   <button class="close" aria-label="Закрыть">×</button><h2>Мои покупки</h2>
+  <button id="allListsBtn">Все списки</button>
+  <button id="renameListBtn">Переименовать список</button>
   <button id="finishBtn">Завершить покупки</button>
-  <button id="historyBtn">История покупок</button>
   <button id="manage">Места покупки</button>
   <button id="aboutBtn">О приложении</button>
   <button id="clearBought">Удалить купленное</button>
   <button id="clearAll" class="danger">Очистить список</button>
+  <button id="deleteListBtn" class="danger">Удалить список</button>
+</dialog>
+<dialog id="listDialog">
+  <button class="close" aria-label="Закрыть">×</button><h2 id="listDialogTitle">Новый список</h2>
+  <form id="listForm">
+    <label>Название списка<input id="listTitle" required maxlength="60" autocomplete="off" placeholder="Например, Продукты на неделю"></label>
+    <div class="fields">
+      <button type="button" id="cancelList">Отмена</button>
+      <button class="primary">Сохранить</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="finishTrip">
   <button class="close" aria-label="Закрыть">×</button><h2>Завершить покупки?</h2>
@@ -80,24 +103,13 @@
     <button type="button" class="primary danger" id="confirmClear">Очистить</button>
   </div>
 </dialog>
-<dialog id="history">
-  <button class="close" aria-label="Закрыть">×</button><h2>История покупок</h2>
-  <div id="historyList"></div>
-</dialog>
-<dialog id="trip">
-  <button class="close" aria-label="Закрыть">×</button><h2>Поход в магазины</h2>
-  <p id="tripMeta"></p>
-  <div id="tripBody"></div>
-  <button type="button" class="primary" id="repeatTrip">Повторить покупки</button>
-  <button type="button" class="danger" id="deleteTrip">Удалить поход</button>
-</dialog>
 <dialog id="about">
   <button class="close" aria-label="Закрыть">×</button><h2>О приложении</h2>
   <div class="about-head">
     <img src="/192.png" alt="">
     <div><b>Мои покупки</b><span>Совместный список покупок</span></div>
   </div>
-  <p class="about-text">Удобный помощник для совместного составления списка покупок: группируйте товары по магазинам, добавляйте записки к группам и сохраняйте историю походов.</p>
+  <p class="about-text">Удобный помощник для совместных списков покупок: делитесь списками по ссылке, группируйте товары по магазинам и добавляйте записки к группам.</p>
   <dl class="about-info">
     <div><dt>Версия</dt><dd id="aboutVersion"></dd></div>
     <div><dt>Автор</dt><dd>Артём Asian</dd></div>

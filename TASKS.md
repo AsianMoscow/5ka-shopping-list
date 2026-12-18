@@ -20,6 +20,7 @@ _Нет._
 
 | ID | Задача | Файл | Итог |
 | --- | --- | --- | --- |
+| T-017 | Отдельные списки покупок | [T-017](tasks/T-017-lists.md) | Списки с hash и ссылками, статусы, «Все списки», схема БД v7 |
 | T-016 | Версия приложения | [T-016](tasks/T-016-version.md) | SemVer в `frontend/version.js`, версия в «О приложении», `CHANGELOG.md`, кэш `shopping-1.0.0` |
 | T-015 | О приложении | [T-015](tasks/T-015-about.md) | Автор Артём Asian, описание, GPL-3.0-only и `LICENSE` |
 | T-014 | Обновление без браузерного кэша | [T-014](tasks/T-014-cache.md) | `Cache-Control: no-store`, network-first service worker, автообновление |

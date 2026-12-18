@@ -4,8 +4,9 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import List, Literal
 from uuid import uuid4
+from secrets import token_hex
 
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("LIST_DB", ROOT / "data/list.sqlite"))
 DB.parent.mkdir(parents=True, exist_ok=True)
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+UNASSIGNED = {"id": 0, "name": "Без магазина", "badge": "🛒"}
+HASH = r"^[a-z0-9]{8,32}$"
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 @contextmanager
@@ -76,6 +83,50 @@ with database() as db:
     if db.execute("PRAGMA user_version").fetchone()[0] == 5:
         db.execute("""CREATE TABLE notes(store INTEGER PRIMARY KEY, text TEXT NOT NULL)""")
         db.execute("PRAGMA user_version=6")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 6:
+        db.execute("""CREATE TABLE lists(hash TEXT PRIMARY KEY, title TEXT NOT NULL,
+                    status TEXT NOT NULL, created_at TEXT NOT NULL, finished_at TEXT, places TEXT)""")
+        db.execute("ALTER TABLE items ADD COLUMN list TEXT NOT NULL DEFAULT ''")
+        db.execute("""CREATE TABLE notes_v7(list TEXT NOT NULL, store INTEGER NOT NULL,
+                    text TEXT NOT NULL, PRIMARY KEY(list, store))""")
+        current = token_hex(8)
+        created = now()
+        db.execute("INSERT INTO lists VALUES(?,?,?,?,?,?)",
+                   (current, "Мои покупки", "planning", created, None, None))
+        db.execute("UPDATE items SET list=?", (current,))
+        db.execute("INSERT INTO notes_v7 SELECT ?,store,text FROM notes", (current,))
+        db.execute("DROP TABLE notes")
+        db.execute("ALTER TABLE notes_v7 RENAME TO notes")
+        for trip in db.execute("SELECT id,finished_at,data FROM trips ORDER BY finished_at,rowid").fetchall():
+            data = json.loads(trip["data"])
+            groups = data.get("places", [])
+            snap, seen = [], set()
+            for group in groups:
+                key = int(group.get("id", 0))
+                if key not in seen:
+                    seen.add(key)
+                    snap.append({"id": key, "name": group.get("name", "Без магазина"), "badge": group.get("badge", "🛒")})
+            if 0 not in seen:
+                snap.append(UNASSIGNED)
+            finished = trip["finished_at"]
+            try:
+                day = datetime.fromisoformat(finished.replace("Z", "+00:00")).strftime("%d.%m.%Y")
+            except ValueError:
+                day = finished[:10]
+            key = token_hex(8)
+            db.execute("INSERT INTO lists VALUES(?,?,?,?,?,?)",
+                       (key, f"Покупки от {day}", "done", finished, finished, json.dumps(snap, ensure_ascii=False)))
+            for group in groups:
+                store = int(group.get("id", 0))
+                for item in group.get("items", []):
+                    db.execute("""INSERT INTO items(id,name,qty,unit,category,bought,store,list)
+                                  VALUES(?,?,?,?,?,?,?,?)""",
+                               (uuid4().hex, item["name"], item["qty"], item["unit"],
+                                item.get("category", 10), int(item.get("bought", 0)), store, key))
+                if group.get("note"):
+                    db.execute("INSERT OR IGNORE INTO notes VALUES(?,?,?)", (key, store, group["note"]))
+        db.execute("DROP TABLE trips")
+        db.execute("PRAGMA user_version=7")
 
 
 class Item(BaseModel):
@@ -91,25 +142,26 @@ class Item(BaseModel):
 
 class Change(BaseModel):
     id: str = Field(min_length=1, max_length=50)
+    list: str = Field(pattern=HASH)
     action: Literal["add", "edit", "toggle", "quantity", "delete", "restore"]
-    items: list[Item] = Field(min_length=1, max_length=5000)
+    items: List[Item] = Field(min_length=1, max_length=5000)
 
 
-def trips(db):
-    result = []
-    for row in db.execute("SELECT id,finished_at,data FROM trips ORDER BY finished_at DESC,rowid DESC"):
-        trip = json.loads(row["data"])
-        trip.update(id=row["id"], finished_at=row["finished_at"])
-        result.append(trip)
-    return result
+def list_rows(db, row):
+    items = [dict(r) for r in db.execute(
+        "SELECT id,name,qty,unit,category,bought,store FROM items WHERE list=? ORDER BY rowid", (row["hash"],))]
+    notes = {str(r["store"]): r["text"] for r in db.execute(
+        "SELECT store,text FROM notes WHERE list=? ORDER BY store", (row["hash"],))}
+    return {**dict(row), "places": json.loads(row["places"]) if row["places"] else None, "items": items, "notes": notes}
 
 
 def snapshot(db):
-    return {"items": [dict(row) for row in db.execute("SELECT * FROM items ORDER BY rowid")],
+    rows = db.execute("""SELECT hash,title,status,created_at,finished_at,places FROM lists
+                         ORDER BY CASE status WHEN 'shopping' THEN 0 WHEN 'planning' THEN 1 ELSE 2 END,
+                                  COALESCE(finished_at,created_at) DESC, rowid DESC""").fetchall()
+    return {"lists": [list_rows(db, row) for row in rows],
             "stores": [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")],
-            "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")],
-            "trips": trips(db),
-            "notes": {str(row["store"]): row["text"] for row in db.execute("SELECT store,text FROM notes ORDER BY store")}}
+            "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")]}
 
 
 @app.get("/api/items")
@@ -125,29 +177,33 @@ def apply(change: Change, response: Response):
     # A phone may retry an offline operation after losing the response.
     with database() as db:
         if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
-            valid = {row[0] for row in db.execute("SELECT id FROM stores")}
-            for item in change.items:
-                data = item.model_dump()
-                if item.store not in valid:
-                    data["store"] = 0
-                if change.action in ("add", "restore"):
-                    db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store)
-                                  VALUES(:id,:name,:qty,:unit,:category,:bought,:store)""", data)
-                    if change.action == "add":
-                        db.execute("""INSERT INTO frequent VALUES(:name,1)
-                                      ON CONFLICT(name) DO UPDATE SET hits=hits+1""", data)
-                elif change.action == "delete":
-                    db.execute("DELETE FROM items WHERE id=:id", data)
-                elif change.action == "toggle":
-                    db.execute("UPDATE items SET bought=:bought WHERE id=:id", data)
-                elif change.action == "quantity":
-                    db.execute("UPDATE items SET qty=:qty WHERE id=:id", data)
-                else:
-                    # Older offline clients omit store. Preserve the current value.
-                    if "store" not in item.model_fields_set:
-                        data["store"] = None
-                    db.execute("""UPDATE items SET name=:name,qty=:qty,unit=:unit,
-                                  category=:category,store=COALESCE(:store,store) WHERE id=:id""", data)
+            target = db.execute("SELECT status FROM lists WHERE hash=?", (change.list,)).fetchone()
+            if target and target["status"] != "done":
+                valid = {row[0] for row in db.execute("SELECT id FROM stores")}
+                for item in change.items:
+                    data = item.model_dump()
+                    data["list"] = change.list
+                    if item.store not in valid:
+                        data["store"] = 0
+                    if change.action in ("add", "restore"):
+                        db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store,list)
+                                      VALUES(:id,:name,:qty,:unit,:category,:bought,:store,:list)""", data)
+                        if change.action == "add":
+                            db.execute("""INSERT INTO frequent VALUES(:name,1)
+                                          ON CONFLICT(name) DO UPDATE SET hits=hits+1""", data)
+                    elif change.action == "delete":
+                        db.execute("DELETE FROM items WHERE id=:id AND list=:list", data)
+                    elif change.action == "toggle":
+                        db.execute("UPDATE items SET bought=:bought WHERE id=:id AND list=:list", data)
+                    elif change.action == "quantity":
+                        db.execute("UPDATE items SET qty=:qty WHERE id=:id AND list=:list", data)
+                    else:
+                        # Older offline clients omit store. Preserve the current value.
+                        if "store" not in item.model_fields_set:
+                            data["store"] = None
+                        db.execute("""UPDATE items SET name=:name,qty=:qty,unit=:unit,
+                                      category=:category,store=COALESCE(:store,store)
+                                      WHERE id=:id AND list=:list""", data)
         return snapshot(db)
 
 
@@ -173,8 +229,9 @@ def update_store(change: StoreChange, response: Response):
             elif change.action == "rename":
                 db.execute("UPDATE stores SET name=?,badge=? WHERE id=?", (change.name, change.badge, key))
             elif change.action == "remove":
-                db.execute("UPDATE items SET store=0 WHERE store=?", (key,))
-                db.execute("DELETE FROM notes WHERE store=?", (key,))
+                active = "SELECT hash FROM lists WHERE status!='done'"
+                db.execute(f"UPDATE items SET store=0 WHERE store=? AND list IN ({active})", (key,))
+                db.execute(f"DELETE FROM notes WHERE store=? AND list IN ({active})", (key,))
                 db.execute("DELETE FROM stores WHERE id=?", (key,))
             else:
                 ids = [r[0] for r in db.execute("SELECT id FROM stores ORDER BY position,id")]
@@ -187,48 +244,52 @@ def update_store(change: StoreChange, response: Response):
         return snapshot(db)
 
 
-class TripChange(BaseModel):
+class ListChange(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     id: str = Field(min_length=1, max_length=50)
-    action: Literal["finish", "delete_trip"]
-    items: list[Item] = Field(default_factory=list, max_length=5000)
-    trip: str = Field(default="", max_length=50)
+    action: Literal["create", "rename", "set_status", "delete"]
+    list: str = Field(pattern=HASH)
+    title: str = Field(default="", max_length=60)
+    status: Literal["planning", "shopping", "done"] = "planning"
 
 
-@app.post("/api/trips")
-def update_trip(change: TripChange, response: Response):
+@app.post("/api/lists")
+def update_list(change: ListChange, response: Response):
     response.headers["Cache-Control"] = "no-store"
+    key = change.list
     with database() as db:
         if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
-            if change.action == "finish":
-                stores = [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")]
-                valid = {place["id"] for place in stores}
-                notes = {row["store"]: row["text"] for row in db.execute("SELECT store,text FROM notes")}
-                groups = []
-                for place in [*stores, {"id": 0, "name": "Без магазина", "badge": "🛒"}]:
-                    rows = [{"name": item.name, "qty": item.qty, "unit": item.unit,
-                             "category": item.category, "bought": int(item.bought)}
-                            for item in change.items
-                            if (item.store if item.store in valid else 0) == place["id"]]
-                    if rows:
-                        group = {**place, "items": rows}
-                        if place["id"] in notes:
-                            group["note"] = notes[place["id"]]
-                        groups.append(group)
-                if groups:
-                    finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                    db.execute("INSERT OR IGNORE INTO trips VALUES(?,?,?)",
-                               (change.id, finished, json.dumps({"places": groups}, ensure_ascii=False)))
-                    db.execute("DELETE FROM items")
-                    db.execute("DELETE FROM notes")
-            else:
-                db.execute("DELETE FROM trips WHERE id=?", (change.trip,))
+            row = db.execute("SELECT * FROM lists WHERE hash=?", (key,)).fetchone()
+            if change.action == "create":
+                title = change.title or "Новый список"
+                db.execute("INSERT OR IGNORE INTO lists VALUES(?,?,?,?,?,?)",
+                           (key, title, "planning", now(), None, None))
+            elif row is None:
+                pass
+            elif change.action == "rename":
+                if change.title:
+                    db.execute("UPDATE lists SET title=? WHERE hash=?", (change.title, key))
+            elif change.action == "set_status":
+                if row["status"] != "done":
+                    if change.status == "done":
+                        stores = [dict(r) for r in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")]
+                        places = json.dumps([*stores, UNASSIGNED], ensure_ascii=False)
+                        db.execute("UPDATE lists SET status='done',finished_at=?,places=? WHERE hash=?",
+                                   (now(), places, key))
+                    else:
+                        db.execute("UPDATE lists SET status=?,finished_at=NULL,places=NULL WHERE hash=?",
+                                   (change.status, key))
+            elif change.action == "delete":
+                db.execute("DELETE FROM items WHERE list=?", (key,))
+                db.execute("DELETE FROM notes WHERE list=?", (key,))
+                db.execute("DELETE FROM lists WHERE hash=?", (key,))
         return snapshot(db)
 
 
 class NoteChange(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     id: str = Field(min_length=1, max_length=50)
+    list: str = Field(pattern=HASH)
     action: Literal["note_set", "note_delete"]
     store: int = Field(ge=0, le=2**53-1)
     text: str = Field(default="", max_length=200)
@@ -239,12 +300,14 @@ def update_note(change: NoteChange, response: Response):
     response.headers["Cache-Control"] = "no-store"
     with database() as db:
         if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
+            target = db.execute("SELECT status FROM lists WHERE hash=?", (change.list,)).fetchone()
+            active = target and target["status"] != "done"
             valid = change.store == 0 or db.execute("SELECT 1 FROM stores WHERE id=?", (change.store,)).fetchone()
-            if change.action == "note_set" and change.text and valid:
-                db.execute("INSERT INTO notes VALUES(?,?) ON CONFLICT(store) DO UPDATE SET text=excluded.text",
-                           (change.store, change.text))
-            else:
-                db.execute("DELETE FROM notes WHERE store=?", (change.store,))
+            if active and change.action == "note_set" and change.text and valid:
+                db.execute("""INSERT INTO notes VALUES(?,?,?) ON CONFLICT(list,store)
+                              DO UPDATE SET text=excluded.text""", (change.list, change.store, change.text))
+            elif active:
+                db.execute("DELETE FROM notes WHERE list=? AND store=?", (change.list, change.store))
         return snapshot(db)
 
 
