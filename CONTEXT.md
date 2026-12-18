@@ -11,14 +11,14 @@ _Обновлено: 2026-12-18_
 ## Текущее состояние
 
 - Production работает: <https://5ka.big-black.store> (HTTPS Let's Encrypt, редирект с HTTP через Caddy).
-- Служба `5ka` активна, слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite` пустая.
+- Служба `5ka` слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite`, схема v2. Группировка по `store` (1–8, затем 0 без места), купленное отдельно.
 - Репозиторий публичный, ветка `main`, remote `origin` — <https://github.com/AsianMoscow/5ka-shopping-list>.
 - Мобильный тест `tests/mobile.py` проходит.
 
 ## Архитектура
 
 - `frontend/` — vanilla HTML/CSS/JS без сборщика; шрифт Manrope, Twemoji и иллюстрации локальные.
-- `frontend/sw.js` — кэш `shopping-v3`; при изменении статики поднимать `version`. Иконки выбирает `productIcon` по словам в названии.
+- `frontend/sw.js` — кэш `shopping-v4`; при изменении статики поднимать `version`. Иконки выбирает `productIcon` по словам в названии.
 - `frontend/app.js` — интерфейс, категории и разбор ввода, оптимистичные изменения, очередь в `localStorage` (`basket-v1`), синхронизация раз в 5 секунд при видимой вкладке.
 - `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`; `GET /api/items`, идемпотентный `POST /api/items`; статика отдаётся из `frontend/`.
 - `deploy/5ka.service` — systemd-служба от пользователя `opencode`; `deploy/Caddyfile` — блок сайта для Caddy.

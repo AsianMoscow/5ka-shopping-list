@@ -47,6 +47,7 @@
 </main>
 <div class="dock">
   <div id="toast" role="status" hidden><span></span><button>Отменить</button></div>
+  <div id="stores" role="group" aria-label="Где купить"></div>
   <form id="add">
     <button type="button" id="category" aria-label="Выбрать категорию"><svg><use href="#pen"/></svg></button>
     <input id="entry" placeholder="Что купить?" maxlength="80" autocomplete="off" aria-label="Что купить?" enterkeyhint="done">
@@ -63,6 +64,7 @@
   <button class="close" aria-label="Закрыть">×</button><h2>Изменить товар</h2>
   <form id="details">
     <label>Название<input id="product" required maxlength="80"></label>
+    <label>Где купить<select id="store"></select></label>
     <label>Категория<select id="group"></select></label>
     <div class="fields">
       <label>Количество<input id="number" inputmode="decimal" required pattern="[0-9]{1,5}([.,][0-9]{1,2})?" title="Например, 1 или 0,5"></label>

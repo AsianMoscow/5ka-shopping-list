@@ -42,6 +42,20 @@ function productIcon(name, category=classify(name)){
   return categories[category][1]
 }
 const folded = new Set()
+// Stable IDs stored in SQLite. Display unassigned items last.
+const stores = ['Без магазина','Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный']
+const badges = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟']
+const storeOrder = [1,2,3,4,5,6,7,8,0]
+let selectedStore = 0
+$('store').innerHTML = stores.map((name,id)=>`<option value="${id}">${name}</option>`).join('')
+$('stores').innerHTML = stores.map((name,id)=>`<button type="button" aria-pressed="${id===0}" data-store="${id}">${name}</button>`).join('')
+$('stores').onclick = event=>{
+  const btn = event.target.closest('button')
+  if (!btn) return
+  selectedStore = +btn.dataset.store
+  for (const chip of $('stores').children) chip.setAttribute('aria-pressed',chip===btn)
+  btn.scrollIntoView({block:'nearest',inline:'nearest'})
+}
 let {items, chips, queue} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
 let busy = false, shopping = false, editing, manual, toastTimer
 let loaded = !!localStorage.getItem('basket-v1')
@@ -134,15 +148,15 @@ function render(){
   if (loaded && done.length===items.length) html = items.length ?
     '<div class="empty"><h2>Всё куплено!</h2>Можно идти на кассу</div>' :
     '<div class="empty"><h2>Список пока пуст</h2>Нажмите на подсказку или напишите внизу, что купить.</div>'
-  for (let k=0;k<=categories.length;k++){
-    const bought = k===categories.length
-    const group = bought ? done : items.filter(i=>!i.bought && i.category===k)
+  for (const k of [...storeOrder,stores.length]){
+    const bought = k===stores.length
+    const group = bought ? done : items.filter(i=>!i.bought && (i.store??0)===k)
     if (!group.length) continue
-    const [label,code,color] = categories[k] || ['Куплено',null,'#d7f3dc']
+    const label = bought ? 'Куплено' : stores[k]
     const open = !folded.has(k)
     html += `<section class="card">
       <button class="heading" data-k="${k}" aria-expanded="${open}">
-        <span class="badge" style="background:${color}">${code?food(code):icon('tick')}</span>
+        <span class="badge" aria-hidden="true">${bought?icon('tick'):badges[k]}</span>
         ${label}<span class="count">${group.length}</span>${icon('down')}
       </button>${open ? group.map(row).join('') : ''}</section>`
   }
@@ -165,6 +179,7 @@ function edit(item){
   editing = item.id
   $('product').value = item.name
   $('group').value = item.category
+  $('store').value = item.store??0
   $('number').value = item.qty
   $('unit').value = item.unit
   $('edit').showModal()
@@ -181,8 +196,9 @@ $('details').onsubmit = e => {
   $('edit').close()
   if (!item) return toast('Товар уже удалён')
   const category = +$('group').value
-  folded.delete(category)
-  change('edit',[{...item,name,qty,category,unit:$('unit').value}])
+  const store = +$('store').value
+  folded.delete(store)
+  change('edit',[{...item,name,qty,category,store,unit:$('unit').value}])
 }
 $('remove').onclick = () => {
   $('edit').close()
@@ -225,16 +241,15 @@ function add(text,chosen){
   const data = parse(text)
   if (!data.name) return $('entry').focus()
   const category = chosen ?? classify(data.name)
-  const existing = items.find(i=>!i.bought && i.name.toLowerCase()===data.name.toLowerCase())
-  folded.delete(category)
+  const existing = items.find(i=>!i.bought && (i.store??0)===selectedStore && i.name.toLowerCase()===data.name.toLowerCase())
+  folded.delete(selectedStore)
   if (existing && (existing.unit===data.unit || data.name===text) && (chosen==null || chosen===existing.category)){
-    folded.delete(existing.category)
     const increment = data.name===text && ['г','мл'].includes(existing.unit) ? 50 : data.qty
     const qty = Math.min(99999,+(existing.qty+increment).toFixed(2))
     change('quantity',[{...existing,qty}])
     toast(`${data.name} · ${amount({...existing,qty})}`,()=>change('quantity',[existing]))
   } else {
-    const item = {...data,category,bought:0,id:uid()}
+    const item = {...data,category,store:selectedStore,bought:0,id:uid()}
     change('add',[item])
     toast(`Добавлено: ${item.name}`,()=>change('delete',items.filter(i=>i.id===item.id)))
   }
@@ -299,7 +314,12 @@ document.querySelectorAll('dialog').forEach(dialog=>{
   }
 })
 $('share').onclick = async () => {
-  const text = 'Покупки на сегодня\n'+items.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
+  const sections = storeOrder.map(id=>{
+    const rows = items.filter(i=>(i.store??0)===id)
+    if (!rows.length) return ''
+    return stores[id]+'\n'+rows.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
+  })
+  const text = ['Покупки на сегодня',...sections.filter(Boolean)].join('\n\n')
   if (navigator.share){
     try {await navigator.share({text});return}
     catch(e){if(e.name==='AbortError')return}

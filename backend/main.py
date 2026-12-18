@@ -43,6 +43,9 @@ with database() as db:
             db.executemany("INSERT INTO items VALUES(?,?,?,?,?,?)",
                            [(uuid4().hex, *row) for row in examples])
         db.execute("PRAGMA user_version=1")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 1:
+        db.execute("ALTER TABLE items ADD COLUMN store INTEGER NOT NULL DEFAULT 0 CHECK(store BETWEEN 0 AND 8)")
+        db.execute("PRAGMA user_version=2")
 
 
 class Item(BaseModel):
@@ -53,6 +56,7 @@ class Item(BaseModel):
     unit: Literal["шт", "кг", "г", "л", "мл", "уп", "связка"]
     category: int = Field(ge=0, le=10)
     bought: bool
+    store: int = Field(default=0, ge=0, le=8)
 
 
 class Change(BaseModel):
@@ -81,7 +85,8 @@ def apply(change: Change):
             for item in change.items:
                 data = item.model_dump()
                 if change.action in ("add", "restore"):
-                    db.execute("INSERT OR IGNORE INTO items VALUES(:id,:name,:qty,:unit,:category,:bought)", data)
+                    db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store)
+                                  VALUES(:id,:name,:qty,:unit,:category,:bought,:store)""", data)
                     if change.action == "add":
                         db.execute("""INSERT INTO frequent VALUES(:name,1)
                                       ON CONFLICT(name) DO UPDATE SET hits=hits+1""", data)
@@ -92,8 +97,11 @@ def apply(change: Change):
                 elif change.action == "quantity":
                     db.execute("UPDATE items SET qty=:qty WHERE id=:id", data)
                 else:
+                    # Older offline clients omit store. Preserve the current value.
+                    if "store" not in item.model_fields_set:
+                        data["store"] = None
                     db.execute("""UPDATE items SET name=:name,qty=:qty,unit=:unit,
-                                  category=:category WHERE id=:id""", data)
+                                  category=:category,store=COALESCE(:store,store) WHERE id=:id""", data)
         return snapshot(db)
 
 
