@@ -52,6 +52,8 @@ deploy/
   Caddyfile            блок сайта для обратного прокси Caddy
 tests/
   mobile.py            мобильный сценарий Playwright
+AGENTS.md              правила проекта для ИИ-агентов
+CLAUDE.md, GEMINI.md   ссылки на AGENTS.md для Claude Code и Gemini CLI
 preview.png            скриншот для README
 ```
 
