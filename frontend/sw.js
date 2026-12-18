@@ -3,7 +3,12 @@ const food = '1f345 1f952 1f34c 1f95b 1f9c0 1f35e 1f357 1f34e 1f95a 1f35a 1f966 
 const files = ['/','/index.html','/style.css','/app.js','/manrope.woff2','/bag.svg','/ozon.svg','/manifest.webmanifest','/192.png','/512.png',
   ...`${food} 1f35d 1f950 1f954 1f955 1f969 1f96c 1f9c8`.split(' ').map(code=>`/food/${code}.svg`)]
 self.addEventListener('install',event=>{
-  event.waitUntil(caches.open(version).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()))
+  event.waitUntil(caches.open(version)
+    .then(cache=>Promise.all(files.map(file=>fetch(file,{cache:'reload'}).then(response=>{
+      if(!response.ok) throw Error(response.status)
+      return cache.put(file,response)
+    }))))
+    .then(()=>self.skipWaiting()))
 })
 self.addEventListener('activate',event=>{
   event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('shopping-')&&k!==version).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
@@ -11,6 +16,12 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const url = new URL(event.request.url)
   if(event.request.method==='GET' && url.origin===location.origin && files.includes(url.pathname)){
-    event.respondWith(caches.match(url.pathname).then(hit=>hit || fetch(event.request)))
+    event.respondWith(fetch(event.request,{cache:'no-store'}).then(response=>{
+      if(response.ok){
+        const copy = response.clone()
+        caches.open(version).then(cache=>cache.put(url.pathname,copy))
+      }
+      return response
+    }).catch(()=>caches.match(url.pathname).then(hit=>hit || Response.error())))
   }
 })

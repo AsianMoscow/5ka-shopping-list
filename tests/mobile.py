@@ -14,14 +14,18 @@ def check(browser):
     page = phone.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(base)
+    response = page.goto(base)
+    assert "no-store" in response.headers.get("cache-control", "")
     find = page.locator
     expect(find(".row")).to_have_count(10)
+    for path in ("", "app.js", "style.css", "sw.js"):
+        assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     expect(find('[data-store="10"]')).to_contain_text("Прочее")
     expect(find('[data-store="11"]')).to_contain_text("Ozon")
     expect(find('[data-store="11"] img.ozon-mark')).to_have_attribute("src", "/ozon.svg")
     page.wait_for_function("navigator.serviceWorker.controller !== null")
+    assert "shopping-v11" in page.evaluate("caches.keys()")
     unassigned_card = find(".card").filter(has_text="Без магазина")
     unassigned_card.locator(".note-btn").tap()
     expect(find("#note")).to_be_visible()

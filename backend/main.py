@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -246,6 +246,14 @@ def update_note(change: NoteChange, response: Response):
             else:
                 db.execute("DELETE FROM notes WHERE store=?", (change.store,))
         return snapshot(db)
+
+
+@app.middleware("http")
+async def no_browser_cache(request: Request, call_next):
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True))

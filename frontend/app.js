@@ -651,4 +651,16 @@ sync()
 setInterval(()=>{if(!document.hidden) sync()},5000)
 window.addEventListener('online',sync)
 window.addEventListener('focus',sync)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
+if ('serviceWorker' in navigator){
+  const hadController = !!navigator.serviceWorker.controller
+  let reloading = false
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if (hadController && !reloading){ reloading = true; location.reload() }
+  })
+  navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(registration=>{
+    registration.update()
+    const check = ()=>{ if (!document.hidden) registration.update() }
+    document.addEventListener('visibilitychange',check)
+    window.addEventListener('online',check)
+  })
+}
