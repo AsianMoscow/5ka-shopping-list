@@ -49,8 +49,10 @@ const folded = new Set()
 const symbols = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟','💊','🏪','🥩','🧀','☕','🐾','🌷','🎁','🏠','🚗','📦']
 const initialPlaces = ['Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный','Аптека']
   .map((name,i)=>({name,id:i+1,badge:symbols[i+1]}))
-  .concat({name:'Прочее',id:10,badge:'📦'},{name:'Ozon',id:11,badge:'ozon'})
-const badgeHtml = badge => badge==='ozon' ? '<img class="ozon-mark" src="/ozon.svg" alt="">' : safe(badge)
+  .map(p=>p.id===5?{...p,badge:'magnit'}:p.id===6?{...p,badge:'magnitcos'}:p.id===7?{...p,badge:'kb'}:p)
+  .concat({name:'Прочее',id:10,badge:'📦'},{name:'Ozon',id:11,badge:'ozon'},{name:'Wildberries',id:12,badge:'wildberries'})
+const logoBadges = {kb:'/kb.svg',magnit:'/magnit.svg',magnitcos:'/magnit-cosmetics.svg',wildberries:'/wildberries.svg',ozon:'/ozon.svg'}
+const badgeHtml = badge => logoBadges[badge] ? `<img class="brand-mark" src="${logoBadges[badge]}" alt="">` : safe(badge)
 const unassigned = {name:'Без магазина',id:0,badge:'🛒'}
 let selectedStore = 0
 let editingPlace
@@ -58,7 +60,7 @@ function renderPlaces(){
   const all = [unassigned,...places]
   if (!all.some(p=>p.id===selectedStore)) selectedStore = 0
   const previous = +$('store').value
-  $('store').innerHTML = all.map(({name,id,badge})=>`<option value="${id}">${badge==='ozon'?'':safe(badge)+' '}${safe(name)}</option>`).join('')
+  $('store').innerHTML = all.map(({name,id,badge})=>`<option value="${id}">${logoBadges[badge]?'':safe(badge)+' '}${safe(name)}</option>`).join('')
   $('store').value = all.some(p=>p.id===previous)?previous:0
   $('stores').innerHTML = all.map(({name,id,badge})=>`<button type="button" aria-pressed="${id===selectedStore}" data-store="${id}">${badgeHtml(badge)} ${safe(name)}</button>`).join('')
   $('placeList').innerHTML = places.map(({name,id,badge},i)=>`<div data-id="${id}">
@@ -98,7 +100,7 @@ function openPlace(place){
   $('placeName').value = place?.name??''
   $('placeName').setCustomValidity('')
   const badge = place?.badge??'🏪'
-  const known = symbols.includes(badge) || badge==='ozon'
+  const known = symbols.includes(badge) || !!logoBadges[badge]
   $('placeBadge').value = known?badge:'custom'
   $('customBadge').value = known?'':badge
   showCustomBadge()
@@ -109,7 +111,7 @@ $('manage').onclick = ()=>{
   $('options').close()
   $('places').showModal()
 }
-$('placeBadge').innerHTML = '<option value="ozon">Логотип Ozon</option><option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
+$('placeBadge').innerHTML = '<option value="kb">Логотип КБ</option><option value="magnit">Логотип Магнит</option><option value="magnitcos">Логотип Магнит Косметик</option><option value="wildberries">Логотип Wildberries</option><option value="ozon">Логотип Ozon</option><option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
 function showCustomBadge(){
   const custom = $('placeBadge').value==='custom'
   $('customBadgeField').hidden = !custom

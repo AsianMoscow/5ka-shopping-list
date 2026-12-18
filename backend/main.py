@@ -127,6 +127,13 @@ with database() as db:
                     db.execute("INSERT OR IGNORE INTO notes VALUES(?,?,?)", (key, store, group["note"]))
         db.execute("DROP TABLE trips")
         db.execute("PRAGMA user_version=7")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 7:
+        for key, old_badge, new_badge in [(5, "🧲", "magnit"), (6, "🧴", "magnitcos"), (7, "🍷", "kb")]:
+            db.execute("UPDATE stores SET badge=? WHERE id=? AND badge=?", (new_badge, key, old_badge))
+        if db.execute("SELECT 1 FROM stores WHERE id=12").fetchone() is None:
+            position = db.execute("SELECT COALESCE(MAX(position),0) FROM stores").fetchone()[0]
+            db.execute("INSERT INTO stores VALUES(?,?,?,?)", (12, "Wildberries", "wildberries", position + 1))
+        db.execute("PRAGMA user_version=8")
 
 
 class Item(BaseModel):

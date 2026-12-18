@@ -30,7 +30,7 @@ def check(browser):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.2.0" in page.evaluate("caches.keys()")
+    assert "shopping-1.3.0" in page.evaluate("caches.keys()")
 
     # Share a list directly from its home card.
     home_hash = find("#homeLists .list-open").get_attribute("data-open")
@@ -50,7 +50,12 @@ def check(browser):
     expect(find("header #copyLink")).to_be_visible()
     expect(find('[data-store="10"]')).to_contain_text("Прочее")
     expect(find('[data-store="11"]')).to_contain_text("Ozon")
-    expect(find('[data-store="11"] img.ozon-mark')).to_have_attribute("src", "/ozon.svg")
+    expect(find('[data-store="12"]')).to_contain_text("Wildberries")
+    for store, src in [(5, "/magnit.svg"), (6, "/magnit-cosmetics.svg"), (7, "/kb.svg"), (11, "/ozon.svg"), (12, "/wildberries.svg")]:
+        expect(find(f'[data-store="{store}"] img.brand-mark')).to_have_attribute("src", src)
+    stores = {s["id"]: s["badge"] for s in page.request.get(base + "api/items").json()["stores"]}
+    for store, badge in [(5, "magnit"), (6, "magnitcos"), (7, "kb"), (12, "wildberries")]:
+        assert stores[store] == badge, stores
     assert page.evaluate("document.documentElement.scrollWidth") == 360
 
     # Copy a shareable link from the list header, then return to the home page via the brand.
@@ -68,7 +73,7 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.2.0")
+    expect(find("#aboutVersion")).to_have_text("1.3.0")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
@@ -84,6 +89,11 @@ def check(browser):
     expect(unassigned_card.locator(".note")).to_have_text("Проверить наличие")
     find("#menu").tap()
     find("#manage").tap()
+    for label, value in [("Ozon", "ozon"), ("Магнит Косметик", "magnitcos"), ("Wildberries", "wildberries"), ("КБ", "kb")]:
+        find("#placeList button").filter(has_text=label).tap()
+        expect(find("#placeBadge")).to_have_value(value)
+        expect(find("#customBadgeField")).to_be_hidden()
+        find("#place .close").tap()
     find("#newPlace").tap()
     find("#placeName").fill("Кофейня")
     find("#placeBadge").select_option("custom")
@@ -246,9 +256,11 @@ def check(browser):
     second.goto(f"{base}#/list/{dacha_hash}")
     expect(second.locator("#title")).to_have_text("Дача на выходные")
     expect(second.locator(".row")).to_have_count(0)
+    second.locator('[data-store="12"]').click()
     second.locator("#entry").fill("Сок 3 л")
     second.locator("#entry").press("Enter")
     expect(second.locator(".row").filter(has_text="Сок")).to_contain_text("3 л")
+    expect(second.locator(".card").filter(has_text="Wildberries").locator(".badge img.brand-mark")).to_have_attribute("src", "/wildberries.svg")
     second.locator("#entry").fill("Яблоки 2 кг")
     second.locator("#entry").press("Enter")
     second.locator("#mode").click()
