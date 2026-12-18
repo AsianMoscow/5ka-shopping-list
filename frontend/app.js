@@ -46,6 +46,8 @@ const folded = new Set()
 const symbols = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟','💊','🏪','🥩','🧀','☕','🐾','🌷','🎁','🏠','🚗','📦']
 const initialPlaces = ['Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный','Аптека']
   .map((name,i)=>({name,id:i+1,badge:symbols[i+1]}))
+  .concat({name:'Прочее',id:10,badge:'📦'},{name:'Ozon',id:11,badge:'ozon'})
+const badgeHtml = badge => badge==='ozon' ? '<img class="ozon-mark" src="/ozon.svg" alt="">' : safe(badge)
 const unassigned = {name:'Без магазина',id:0,badge:'🛒'}
 let selectedStore = 0
 let editingPlace
@@ -53,11 +55,11 @@ function renderPlaces(){
   const all = [unassigned,...places]
   if (!all.some(p=>p.id===selectedStore)) selectedStore = 0
   const previous = +$('store').value
-  $('store').innerHTML = all.map(({name,id,badge})=>`<option value="${id}">${safe(badge)} ${safe(name)}</option>`).join('')
+  $('store').innerHTML = all.map(({name,id,badge})=>`<option value="${id}">${badge==='ozon'?'':safe(badge)+' '}${safe(name)}</option>`).join('')
   $('store').value = all.some(p=>p.id===previous)?previous:0
-  $('stores').innerHTML = all.map(({name,id,badge})=>`<button type="button" aria-pressed="${id===selectedStore}" data-store="${id}">${safe(badge)} ${safe(name)}</button>`).join('')
+  $('stores').innerHTML = all.map(({name,id,badge})=>`<button type="button" aria-pressed="${id===selectedStore}" data-store="${id}">${badgeHtml(badge)} ${safe(name)}</button>`).join('')
   $('placeList').innerHTML = places.map(({name,id,badge},i)=>`<div data-id="${id}">
-    <button data-action="edit">${safe(badge)} ${safe(name)}</button>
+    <button data-action="edit">${badgeHtml(badge)} ${safe(name)}</button>
     <button data-action="up" aria-label="Выше: ${safe(name)}" ${i?'':'disabled'}>↑</button>
     <button data-action="down" aria-label="Ниже: ${safe(name)}" ${i===places.length-1?'disabled':''}>↓</button>
   </div>`).join('')
@@ -88,8 +90,9 @@ function openPlace(place){
   $('placeName').value = place?.name??''
   $('placeName').setCustomValidity('')
   const badge = place?.badge??'🏪'
-  $('placeBadge').value = symbols.includes(badge)?badge:'custom'
-  $('customBadge').value = symbols.includes(badge)?'':badge
+  const known = symbols.includes(badge) || badge==='ozon'
+  $('placeBadge').value = known?badge:'custom'
+  $('customBadge').value = known?'':badge
   showCustomBadge()
   $('deletePlace').hidden = !place
   $('place').showModal()
@@ -98,7 +101,7 @@ $('manage').onclick = ()=>{
   $('options').close()
   $('places').showModal()
 }
-$('placeBadge').innerHTML = '<option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
+$('placeBadge').innerHTML = '<option value="ozon">Логотип Ozon</option><option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
 function showCustomBadge(){
   const custom = $('placeBadge').value==='custom'
   $('customBadgeField').hidden = !custom
@@ -280,7 +283,7 @@ function render(){
     const open = !folded.has(k)
     html += `<section class="card">
       <button class="heading" data-k="${k}" aria-expanded="${open}">
-        <span class="badge" aria-hidden="true">${bought?icon('tick'):safe(badge)}</span>
+        <span class="badge" aria-hidden="true">${bought?icon('tick'):badgeHtml(badge)}</span>
         ${label}<span class="count">${group.length}</span>${icon('down')}
       </button>${open ? group.map(row).join('') : ''}</section>`
   }
@@ -460,7 +463,7 @@ function renderTrip(trip){
   const {total,bought} = tripStats(trip)
   $('tripMeta').textContent = `${tripDate(trip.finished_at)} · Куплено ${bought} из ${total} товаров`
   $('tripBody').innerHTML = trip.places.map(group=>`<section class="trip-group">
-    <h3><span class="badge" aria-hidden="true">${safe(group.badge)}</span><span>${safe(group.name)}</span><span class="count">${group.items.length}</span></h3>
+    <h3><span class="badge" aria-hidden="true">${badgeHtml(group.badge)}</span><span>${safe(group.name)}</span><span class="count">${group.items.length}</span></h3>
     ${group.items.map(item=>`<div class="trip-item">
       <span class="trip-mark ${item.bought?'done':''}" aria-label="${item.bought?'Куплено':'Не куплено'}">${item.bought?icon('tick'):''}</span>
       <span class="trip-name">${safe(item.name)}</span>

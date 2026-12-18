@@ -48,6 +48,8 @@ h2{font-size:20px;letter-spacing:-.6px;font-weight:800}
 .heading{width:100%;justify-content:flex-start;font-weight:800;letter-spacing:-.35px;font-size:17px;gap:10px;min-height:64px;text-align:left}
 .badge{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none}
 .badge img{width:24px}
+img.ozon-mark{display:inline-block;width:22px;height:auto;vertical-align:-4px;flex:none}
+.badge img.ozon-mark{width:30px;vertical-align:0}
 .count{background:#f1f4ee;color:#68776e;border-radius:16px;padding:2px 8px;font-size:13px;font-weight:700}
 .heading>svg{margin-left:auto;color:#718177;width:20px;transform:rotate(180deg)}
 .heading[aria-expanded=false]>svg{transform:none}

@@ -18,7 +18,16 @@ def check(browser):
     find = page.locator
     expect(find(".row")).to_have_count(10)
     assert page.evaluate("document.documentElement.scrollWidth") == 360
+    expect(find('[data-store="10"]')).to_contain_text("Прочее")
+    expect(find('[data-store="11"]')).to_contain_text("Ozon")
+    expect(find('[data-store="11"] img.ozon-mark')).to_have_attribute("src", "/ozon.svg")
     page.wait_for_function("navigator.serviceWorker.controller !== null")
+    find("#menu").tap()
+    find("#manage").tap()
+    find("#placeList button").filter(has_text="Ozon").tap()
+    expect(find("#placeBadge")).to_have_value("ozon")
+    find("#place .close").tap()
+    find("#places .close").tap()
     expect(find(".check").first).to_be_hidden()
     find(".amount").first.tap()
     expect(find("#edit")).to_be_visible()
@@ -132,7 +141,7 @@ def check(browser):
     find("#customBadge").fill("👩🏽‍🍳")
     find("#placeForm .primary").tap()
     find("#placeList [data-action=up]").last.tap()
-    expect(find("#placeList>div").last).to_contain_text("Аптека")
+    expect(find("#placeList>div").last).to_contain_text("Ozon")
     find("#placeList button").filter(has_text="Киоск").tap()
     expect(find("#customBadge")).to_have_value("👩🏽‍🍳")
     find("#placeName").fill("Кофейня")
@@ -199,6 +208,14 @@ def check(browser):
     find("#historyBtn").tap()
     expect(find("#historyList .history-empty")).to_be_visible()
     find("#history .close").tap()
+    find('[data-store="11"]').tap()
+    find("#entry").fill("Подарок")
+    find("#entry").press("Enter")
+    ozon_card = find(".card").filter(has_text="Ozon")
+    expect(ozon_card).to_be_visible()
+    expect(ozon_card.locator(".badge img.ozon-mark")).to_have_attribute("src", "/ozon.svg")
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    page.wait_for_function("!queue.length")
     assert not errors, errors
 
 

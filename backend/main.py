@@ -66,6 +66,13 @@ with database() as db:
     if db.execute("PRAGMA user_version").fetchone()[0] == 3:
         db.execute("""CREATE TABLE trips(id TEXT PRIMARY KEY, finished_at TEXT NOT NULL, data TEXT NOT NULL)""")
         db.execute("PRAGMA user_version=4")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 4:
+        position = db.execute("SELECT COALESCE(MAX(position),0) FROM stores").fetchone()[0]
+        for key, name, badge in [(10, "Прочее", "📦"), (11, "Ozon", "ozon")]:
+            if db.execute("SELECT 1 FROM stores WHERE id=?", (key,)).fetchone() is None:
+                position += 1
+                db.execute("INSERT INTO stores VALUES(?,?,?,?)", (key, name, badge, position))
+        db.execute("PRAGMA user_version=5")
 
 
 class Item(BaseModel):

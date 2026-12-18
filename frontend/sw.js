@@ -1,6 +1,6 @@
-const version = 'shopping-v9'
+const version = 'shopping-v10'
 const food = '1f345 1f952 1f34c 1f95b 1f9c0 1f35e 1f357 1f34e 1f95a 1f35a 1f966 1f36b 1f9fc 1f9f4 1f4e6 2615 1f4a7 1f41f 1f9c3'
-const files = ['/','/index.html','/style.css','/app.js','/manrope.woff2','/bag.svg','/manifest.webmanifest','/192.png','/512.png',
+const files = ['/','/index.html','/style.css','/app.js','/manrope.woff2','/bag.svg','/ozon.svg','/manifest.webmanifest','/192.png','/512.png',
   ...`${food} 1f35d 1f950 1f954 1f955 1f969 1f96c 1f9c8`.split(' ').map(code=>`/food/${code}.svg`)]
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(version).then(cache=>cache.addAll(files)).then(()=>self.skipWaiting()))
