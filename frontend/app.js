@@ -650,6 +650,7 @@ $('share').onclick = async () => {
     field.select()
   }
 }
+$('aboutVersion').textContent = self.APP_VERSION
 render()
 sync()
 setInterval(()=>{if(!document.hidden) sync()},5000)

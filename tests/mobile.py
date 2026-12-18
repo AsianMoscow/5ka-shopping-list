@@ -18,17 +18,19 @@ def check(browser):
     assert "no-store" in response.headers.get("cache-control", "")
     find = page.locator
     expect(find(".row")).to_have_count(10)
-    for path in ("", "app.js", "style.css", "sw.js"):
+    for path in ("", "app.js", "style.css", "sw.js", "version.js"):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     expect(find('[data-store="10"]')).to_contain_text("Прочее")
     expect(find('[data-store="11"]')).to_contain_text("Ozon")
     expect(find('[data-store="11"] img.ozon-mark')).to_have_attribute("src", "/ozon.svg")
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-v12" in page.evaluate("caches.keys()")
+    assert "shopping-1.0.0" in page.evaluate("caches.keys()")
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
+    expect(find("#about")).to_contain_text("Версия")
+    expect(find("#aboutVersion")).to_have_text("1.0.0")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find("#about")).to_contain_text("списка покупок")

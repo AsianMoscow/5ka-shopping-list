@@ -18,7 +18,7 @@ _Обновлено: 2026-12-18_
 ## Архитектура
 
 - `frontend/` — vanilla HTML/CSS/JS без сборщика; шрифт Manrope, Twemoji и иллюстрации локальные.
-- `frontend/sw.js` — кэш `shopping-v12`, стратегия network-first с офлайн-фолбэком; при изменении статики поднимать `version`. Статика отдаётся с `Cache-Control: no-store`, service worker проверяется при запуске/возврате на вкладку/появлении сети и применяется с перезагрузкой. Иконки товаров выбирает `productIcon`, у места `badge` — готовый или свой эмодзи.
+- `frontend/version.js` — единый источник версии приложения (сейчас `1.0.0`), показывается в «О приложении»; `frontend/sw.js` — кэш `shopping-<версия>` (`shopping-1.0.0`), стратегия network-first с офлайн-фолбэком. При каждом изменении приложения повышать версию в `version.js` и записывать в `CHANGELOG.md`. Статика отдаётся с `Cache-Control: no-store`, service worker проверяется при запуске/возврате на вкладку/появлении сети и применяется с перезагрузкой. Иконки товаров выбирает `productIcon`, у места `badge` — готовый или свой эмодзи.
 - «Иду в магазин» скрывает ввод и подсказки. Режим хранится локально (`shopping-mode`), пустой список возвращает редактирование.
 - `frontend/app.js` — интерфейс, категории и разбор ввода, оптимистичные изменения, очередь в `localStorage` (`basket-v1`), синхронизация раз в 5 секунд при видимой вкладке.
 - `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`, `stores`, `trips`, `notes`; `GET /api/items`, идемпотентные `POST /api/items`, `POST /api/stores`, `POST /api/trips`, `POST /api/notes`; статика отдаётся из `frontend/`.
@@ -31,6 +31,7 @@ _Обновлено: 2026-12-18_
 | Задача | Файлы |
 | --- | --- |
 | Интерфейс, стили, поведение | `frontend/index.html`, `frontend/style.css`, `frontend/app.js` |
+| Версия приложения | `frontend/version.js`, `CHANGELOG.md` |
 | Офлайн-кэш | `frontend/sw.js` |
 | API, валидация, SQLite | `backend/main.py` |
 | Деплой и прокси | `deploy/5ka.service`, `deploy/Caddyfile` |
@@ -69,7 +70,8 @@ curl -fsS https://5ka.big-black.store/api/items
 
 ## Последние изменения
 
-- 2026-12-18 — окно «О приложении» (автор Артём Asian, GPL-3.0-only), файл `LICENSE`, кэш `shopping-v12`.
+- 2026-12-18 — версия приложения 1.0.0 в «О приложении», `frontend/version.js`, `CHANGELOG.md`, кэш `shopping-1.0.0`.
+- 2026-12-18 — окно «О приложении» (автор Артём Asian, GPL-3.0-only), файл `LICENSE`.
 - 2026-12-18 — запрет браузерного кэша оболочки, network-first service worker и автообновление приложения.
 - 2026-12-18 — записки к группам покупок на один поход, схема БД v6, кэш `shopping-v11`.
 - 2026-12-18 — places «Прочее» и Ozon с локальным логотипом, схема БД v5, кэш `shopping-v10`.
