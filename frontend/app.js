@@ -171,10 +171,25 @@ let lists = Array.isArray(stored.lists) ? stored.lists : []
 let chips = Array.isArray(stored.chips) ? stored.chips : []
 let queue = Array.isArray(stored.queue) ? stored.queue : []
 let places = Array.isArray(stored.places) && stored.places.length ? stored.places : initialPlaces
-let currentHash = '', overview = true
+let currentHash = ''
 let busy = false, loaded = false, editing, editingNote, manual, toastTimer, listDialogMode
 const current = () => lists.find(l=>l.hash===currentHash)
 const activeCurrent = () => { const c=current(); return c && c.status!=='done' ? c : null }
+const savedOrActiveHash = () => {
+  const saved = localStorage.getItem('current-list')
+  if (saved && lists.some(l=>l.hash===saved)) return saved
+  return (lists.find(l=>l.status==='shopping') || lists.find(l=>l.status==='planning') || lists[0])?.hash || ''
+}
+function rememberList(hash){
+  currentHash = hash
+  if (hash){
+    localStorage.setItem('current-list',hash)
+    if (location.hash!=='#/list/'+hash) history.replaceState(null,'','#/list/'+hash)
+  } else {
+    localStorage.removeItem('current-list')
+    history.replaceState(null,'',location.pathname+location.search)
+  }
+}
 
 function save(){
   localStorage.setItem('basket-v2', JSON.stringify({lists,chips,queue,places}))
@@ -209,14 +224,23 @@ async function sync(){
         if (state.lists) lists = state.lists
         chips = state.chips || []
         loaded = true
+        let missing = false
         if (currentHash && !lists.some(l=>l.hash===currentHash)){
+          missing = true
           localStorage.removeItem('current-list')
           currentHash = ''
-          overview = true
-          history.replaceState(null,'','#/lists')
-          toast(hadCurrent?'Список удалён или недоступен':'Список не найден')
         }
-        if (placesChanged || listsChanged || !wasLoaded) render()
+        if (!currentHash && lists.length) rememberList(savedOrActiveHash())
+        else if (!currentHash){
+          localStorage.removeItem('current-list')
+          history.replaceState(null,'',location.pathname+location.search)
+        } else if (lists.some(l=>l.hash===currentHash)){
+          localStorage.setItem('current-list',currentHash)
+          if (location.hash!=='#/list/'+currentHash) history.replaceState(null,'','#/list/'+currentHash)
+        }
+        if (missing) toast(hadCurrent?'Список удалён или недоступен':'Список не найден')
+        if (placesChanged || listsChanged || !wasLoaded || missing) render()
+        if ($('listsDialog').open) renderListCards()
         const c = current()
         if (editingNote!=null && $('note').open && (!c || c.status==='done' || (editingNote!==0 && !places.some(p=>p.id===editingNote)))) $('note').close()
         if ($('edit').open && (!c || c.status==='done' || !c.items.some(i=>i.id===editing))) $('edit').close()
@@ -270,19 +294,7 @@ function row(item, shopping){
   </div>`
 }
 
-function renderOverview(){
-  document.body.className = 'overview'
-  $('title').textContent = 'Все списки'
-  document.title = 'Мои покупки — Все списки'
-  const active = lists.filter(l=>l.status!=='done').length
-  $('progress').innerHTML = lists.length ? `Активных: <b>${active}</b> · всего: ${lists.length}` : 'Создайте первый список покупок'
-  $('track').hidden = true
-  $('listStatus').hidden = true
-  $('copyLink').hidden = true
-  $('share').hidden = true
-  $('doneBar').hidden = true
-  $('overview').hidden = false
-  $('list').innerHTML = ''
+function renderListCards(){
   $('listCards').innerHTML = lists.map(c=>{
     const total = c.items.length, bought = c.items.filter(i=>i.bought).length
     const detail = !total ? 'Пока пусто' : c.status==='done' ? `Завершён ${localTime(c.finished_at)}` : c.status==='shopping' ? `Куплено ${bought} из ${total}` : `Товаров: ${total}${bought?` · куплено ${bought}`:''}`
@@ -294,21 +306,23 @@ function renderOverview(){
   }).join('') || '<div class="empty"><h2>Списков пока нет</h2>Создайте список покупок и делитесь им по ссылке.</div>'
 }
 
+function renderEmpty(loading){
+  document.body.className = 'empty'
+  $('title').textContent = 'Мои покупки'
+  document.title = 'Мои покупки'
+  $('progress').textContent = loading ? 'Загрузка…' : 'Создайте первый список покупок'
+  $('track').hidden = true
+  $('listStatus').hidden = true
+  $('copyLink').hidden = true
+  $('share').hidden = true
+  $('doneBar').hidden = true
+  $('emptyState').hidden = loading
+  $('list').innerHTML = ''
+}
+
 function render(){
   const c = current()
-  if (overview || (!c && !loaded)){
-    if (!overview && !c){
-      document.body.className = 'overview'
-      $('title').textContent = 'Мои покупки'
-      $('progress').textContent = 'Загрузка…'
-      $('overview').hidden = true
-      $('list').innerHTML = ''
-      return
-    }
-    renderOverview()
-    return
-  }
-  if (!c) return renderOverview()
+  if (!c){ renderEmpty(!loaded); return }
   const shopping = c.status==='shopping', done = c.status==='done'
   if (shopping && loaded && !c.items.length && c.status!=='planning'){
     c.status = 'planning'
@@ -330,7 +344,7 @@ function render(){
   $('listStatus').className = `status-chip status-${c.status}`
   $('copyLink').hidden = false
   $('share').hidden = false
-  $('overview').hidden = true
+  $('emptyState').hidden = true
   $('doneBar').hidden = !done
   $('doneDate').textContent = done && c.finished_at ? localTime(c.finished_at) : ''
   $('mode').hidden = done || (!shopping && (!items.length || doneItems.length===items.length))
@@ -610,7 +624,8 @@ function openListDialog(mode){
   $('listDialog').showModal()
   $('listTitle').focus()
 }
-$('newList').onclick = ()=>openListDialog('create')
+$('newList').onclick = ()=>{ $('listsDialog').close(); openListDialog('create') }
+$('emptyCreate').onclick = ()=>openListDialog('create')
 $('cancelList').onclick = ()=>$('listDialog').close()
 $('listTitle').oninput = ()=>$('listTitle').setCustomValidity('')
 $('listForm').onsubmit = e=>{
@@ -635,16 +650,21 @@ $('listForm').onsubmit = e=>{
   lists.unshift(list)
   queue.push({id:uid(),resource:'list',action:'create',list:hash,title})
   save()
+  if ($('listsDialog').open) $('listsDialog').close()
   location.hash = '#/list/'+hash
   sync()
 }
 $('listCards').onclick = e => {
   const card = e.target.closest('[data-open]')
-  if (card) location.hash = '#/list/'+card.dataset.open
+  if (!card) return
+  $('listsDialog').close()
+  if (card.dataset.open === currentHash) render()
+  else location.hash = '#/list/'+card.dataset.open
 }
 $('allListsBtn').onclick = ()=>{
   $('options').close()
-  location.hash = '#/lists'
+  renderListCards()
+  $('listsDialog').showModal()
 }
 $('renameListBtn').onclick = ()=>{
   $('options').close()
@@ -657,11 +677,10 @@ function deleteCurrentList(){
   lists = lists.filter(l=>l.hash!==c.hash)
   queue.push({id:uid(),resource:'list',action:'delete',list:c.hash})
   localStorage.removeItem('current-list')
-  currentHash = ''
-  overview = true
+  rememberList(savedOrActiveHash())
   save()
-  history.replaceState(null,'','#/lists')
   render()
+  if ($('listsDialog').open) renderListCards()
   toast('Список удалён')
   sync()
 }
@@ -697,8 +716,8 @@ function repeatCurrent(){
 $('repeatTrip').onclick = repeatCurrent
 
 $('menu').onclick = ()=>{
-  const c = current(), inList = !overview && !!c
-  $('allListsBtn').hidden = overview
+  const c = current(), inList = !!c
+  $('allListsBtn').hidden = false
   $('renameListBtn').hidden = !inList
   $('finishBtn').hidden = !inList || c.status==='done'
   $('finishBtn').disabled = !inList || !c.items.length
@@ -781,16 +800,17 @@ function applyRoute(){
   const m = location.hash.match(/^#\/list\/([a-z0-9]{8,32})$/)
   if (m){
     currentHash = m[1]
-    overview = false
-    localStorage.setItem('current-list',currentHash)
-  } else if (location.hash==='#/lists' || !localStorage.getItem('current-list')){
-    currentHash = ''
-    overview = true
-    if (location.hash!=='#/lists') history.replaceState(null,'','#/lists')
+    if (lists.some(l=>l.hash===currentHash)) localStorage.setItem('current-list',currentHash)
   } else {
-    currentHash = localStorage.getItem('current-list')
-    overview = false
-    history.replaceState(null,'','#/list/'+currentHash)
+    const saved = localStorage.getItem('current-list')
+    const hash = saved && (!lists.length || lists.some(l=>l.hash===saved)) ? saved : savedOrActiveHash()
+    if (hash){
+      currentHash = hash
+      if (location.hash!=='#/list/'+hash) history.replaceState(null,'','#/list/'+hash)
+    } else {
+      currentHash = ''
+      if (location.hash) history.replaceState(null,'',location.pathname+location.search)
+    }
   }
   render()
 }

@@ -18,33 +18,25 @@ def check(browser):
     response = page.goto(base)
     assert "no-store" in response.headers.get("cache-control", "")
     find = page.locator
-    expect(find("#overview")).to_be_visible()
-    expect(find("#listCards .list-card")).to_have_count(1)
-    expect(find("#listCards")).to_contain_text("Мои покупки")
-    expect(find("#listCards")).to_contain_text("Планирование")
-    assert page.url.endswith("#/lists")
+    page.wait_for_function("location.hash.startsWith('#/list/')")
+    list_hash = page.evaluate("location.hash.slice(7)")
+    assert len(list_hash) == 16
+    expect(find("#title")).to_have_text("Мои покупки")
+    expect(find("#listStatus")).to_have_text("Планирование")
+    expect(find(".row")).to_have_count(10)
+    expect(find("header #copyLink")).to_be_visible()
     for path in ("", "app.js", "style.css", "sw.js", "version.js"):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.1.0" in page.evaluate("caches.keys()")
-
-    # Open the seeded list and check its interface.
-    find("#listCards .list-card").tap()
-    page.wait_for_function("location.hash.startsWith('#/list/')")
-    list_hash = page.evaluate("location.hash.slice(7)")
-    assert len(list_hash) == 16
-    expect(find(".row")).to_have_count(10)
-    expect(find("#title")).to_have_text("Мои покупки")
-    expect(find("#listStatus")).to_have_text("Планирование")
-    expect(find("#copyLink")).to_be_visible()
+    assert "shopping-1.1.1" in page.evaluate("caches.keys()")
     expect(find('[data-store="10"]')).to_contain_text("Прочее")
     expect(find('[data-store="11"]')).to_contain_text("Ozon")
     expect(find('[data-store="11"] img.ozon-mark')).to_have_attribute("src", "/ozon.svg")
     assert page.evaluate("document.documentElement.scrollWidth") == 360
 
     # Copy a shareable link to the list.
-    find("#copyLink").tap()
+    find("header #copyLink").tap()
     expect(find("#toast")).to_contain_text("Ссылка на список скопирована")
     assert page.evaluate("navigator.clipboard.readText()") == f"{base}#/list/{list_hash}"
 
@@ -52,7 +44,7 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.1.0")
+    expect(find("#aboutVersion")).to_have_text("1.1.1")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
@@ -144,10 +136,11 @@ def check(browser):
     expect(second.locator("#listStatus")).to_have_text("Покупка", timeout=12000)
     second.locator("#menu").click()
     second.locator("#allListsBtn").click()
-    expect(second.locator("#overview")).to_be_visible()
+    expect(second.locator("#listsDialog")).to_be_visible()
     expect(second.locator("#listCards")).to_contain_text("Покупка")
     expect(second.locator("#listCards")).to_contain_text("Мои покупки")
     second.locator("#listCards .list-card").filter(has_text="Мои покупки").click()
+    expect(second.locator("#listsDialog")).to_be_hidden()
     expect(second.locator("#title")).to_have_text("Мои покупки")
 
     # Finish the list: it stays available as read-only history with a snapshot of places.
@@ -199,16 +192,17 @@ def check(browser):
     expect(second.locator("#title")).to_have_text("Повтор: Мои покупки")
     expect(second.locator(".row")).to_have_count(find(".row").count())
 
-    # Overview shows all lists and their statuses; create and rename a list.
+    # All lists are hidden in the menu; create and rename a list from there.
     find("#menu").tap()
     find("#allListsBtn").tap()
-    expect(find("#overview")).to_be_visible()
+    expect(find("#listsDialog")).to_be_visible()
     expect(find("#listCards .list-card")).to_have_count(2)
     cards = find("#listCards")
     expect(cards).to_contain_text("Завершён")
     expect(cards).to_contain_text("Планирование")
     expect(cards).to_contain_text("Мои покупки")
     find("#newList").tap()
+    expect(find("#listsDialog")).to_be_hidden()
     expect(find("#listDialog")).to_be_visible()
     find("#listTitle").fill("Дача")
     find("#listForm .primary").tap()
@@ -258,17 +252,44 @@ def check(browser):
     find("#share").tap()
     expect(find("#toast")).to_contain_text("Список скопирован")
 
-    # Delete the current list and return to the overview; the other device also leaves it.
+    # Delete the current list: the app switches to the next available list.
     page.wait_for_function("!queue.length")
     page.once("dialog", lambda dialog: dialog.accept())
     find("#menu").tap()
     find("#deleteListBtn").tap()
-    expect(find("#overview")).to_be_visible()
+    expect(find("#title")).to_have_text("Повтор: Мои покупки")
+    expect(find("#listsDialog")).to_be_hidden()
+    page.wait_for_function("!queue.length")
+    expect(second.locator("#title")).to_have_text("Повтор: Мои покупки", timeout=12000)
+    find("#menu").tap()
+    find("#allListsBtn").tap()
+    expect(find("#listsDialog")).to_be_visible()
     expect(find("#listCards .list-card")).to_have_count(2)
     expect(find("#listCards")).not_to_contain_text("Дача на выходные")
-    page.wait_for_function("!queue.length")
-    expect(second.locator("#overview")).to_be_visible(timeout=12000)
+    find("#listsDialog .close").tap()
+    second.locator("#menu").click()
+    second.locator("#allListsBtn").click()
+    expect(second.locator("#listsDialog")).to_be_visible()
+    expect(second.locator("#listCards .list-card")).to_have_count(2)
     expect(second.locator("#listCards")).not_to_contain_text("Дача на выходные")
+    second.locator("#listsDialog .close").click()
+
+    # With no lists left the main screen offers to create the first one.
+    for _ in range(2):
+        page.wait_for_function("!queue.length")
+        page.once("dialog", lambda dialog: dialog.accept())
+        find("#menu").tap()
+        find("#deleteListBtn").tap()
+        page.wait_for_function("!queue.length")
+    expect(find("#emptyState")).to_be_visible()
+    expect(find("#title")).to_have_text("Мои покупки")
+    expect(find("#emptyCreate")).to_be_visible()
+    expect(find("header #copyLink")).to_be_hidden()
+    find("#emptyCreate").tap()
+    expect(find("#listDialog")).to_be_visible()
+    find("#cancelList").tap()
+    expect(find("#emptyState")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
     assert not errors, errors
 
 

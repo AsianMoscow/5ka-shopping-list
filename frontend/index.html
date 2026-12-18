@@ -28,21 +28,26 @@
 <main>
   <header>
     <span class="logo"><svg><use href="#basket"/></svg></span>Мои покупки
-    <button id="share" aria-label="Поделиться списком" title="Поделиться списком"><svg><use href="#export"/></svg></button>
-    <button id="menu" aria-label="Меню"><svg><use href="#more"/></svg></button>
+    <div class="head-actions">
+      <button id="copyLink" aria-label="Скопировать ссылку на список" title="Скопировать ссылку" hidden><svg><use href="#link"/></svg></button>
+      <button id="share" aria-label="Поделиться списком" title="Поделиться списком"><svg><use href="#export"/></svg></button>
+      <button id="menu" aria-label="Меню"><svg><use href="#more"/></svg></button>
+    </div>
   </header>
   <section class="hero">
     <h1 id="title">Сегодня</h1>
     <div id="progress" aria-live="polite">Загрузка…</div>
     <div id="track" class="track"><div id="bar"></div></div>
     <span id="listStatus" class="status-chip"></span>
-    <button type="button" id="copyLink" class="hero-link" hidden><svg aria-hidden="true"><use href="#link"/></svg><span>Скопировать ссылку</span></button>
     <img src="/bag.svg" alt="">
   </section>
   <div id="status" role="status"></div>
-  <section id="overview" hidden>
-    <button class="primary" id="newList"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
-    <div id="listCards"></div>
+  <section id="emptyState" hidden>
+    <div class="empty">
+      <h2>Списков пока нет</h2>
+      <p>Создайте первый список покупок и делитесь им по ссылке.</p>
+      <button class="primary" id="emptyCreate"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
+    </div>
   </section>
   <div id="doneBar" class="done-bar" hidden>
     <div><b>Список завершён</b><span id="doneDate"></span></div>
@@ -76,6 +81,11 @@
   <button id="clearBought">Удалить купленное</button>
   <button id="clearAll" class="danger">Очистить список</button>
   <button id="deleteListBtn" class="danger">Удалить список</button>
+</dialog>
+<dialog id="listsDialog">
+  <button class="close" aria-label="Закрыть">×</button><h2>Все списки</h2>
+  <button class="primary" id="newList"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
+  <div id="listCards"></div>
 </dialog>
 <dialog id="listDialog">
   <button class="close" aria-label="Закрыть">×</button><h2 id="listDialogTitle">Новый список</h2>

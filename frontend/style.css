@@ -19,7 +19,7 @@ header{padding:24px 0 20px;gap:10px;font-size:23px;font-weight:800;letter-spacin
 header button,.logo{width:44px;height:44px;border-radius:50%;background:white;border:1px solid var(--line);display:grid;place-items:center}
 .logo{background:var(--green);color:white;border:none;border-radius:15px;transform:rotate(-5deg)}
 .logo svg{width:27px;height:27px}
-#share{margin-left:auto}
+.head-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
 .hero{background:linear-gradient(112deg,#ddf3da,#e7f6ce 78%,#e0f3c9);position:relative;overflow:hidden;padding:28px 5%;border-radius:26px;color:#15462e}
 .hero img{position:absolute;height:99%;right:4%;bottom:0;max-width:48%}
 h1{font-size:38px;letter-spacing:-1.6px;line-height:1.15;font-weight:800}
@@ -155,7 +155,9 @@ textarea{height:40vh}
  .primary:hover{background:#116a40}
 }
 @media(max-width:550px){
- header{padding:16px 0;gap:8px;font-size:20px}
+ header{padding:16px 0;gap:6px;font-size:18px;white-space:nowrap}
+ .head-actions{gap:5px}
+ .head-actions button{width:40px;height:40px}
  .logo{width:38px;height:38px;border-radius:13px}
  .logo svg{width:24px}
  .hero{border-radius:22px;padding:21px 5%}
@@ -188,18 +190,19 @@ textarea{height:40vh}
 /* Lists, statuses and sharing */
 body.done .quick,body.done #stores,body.done #add,body.done .dock:has(#toast[hidden]){display:none}
 body.done{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
-body.overview{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
-body.overview .quick,body.overview .tools,body.overview #list,body.overview #doneBar,body.overview #stores,body.overview #add,body.overview .dock:has(#toast[hidden]){display:none}
+body.empty{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+body.empty .quick,body.empty .tools,body.empty #list,body.empty #doneBar,body.empty #stores,body.empty #add,body.empty .dock:has(#toast[hidden]){display:none}
 .hero>h1,.hero>#progress,.hero>#track{max-width:74%}
 .hero h1{overflow-wrap:anywhere}
 .status-chip{display:inline-flex;align-items:center;width:max-content;max-width:100%;padding:4px 10px;border-radius:999px;background:#ffffffc9;color:#20543a;font-size:12px;font-weight:800;line-height:1.25}
 .status-shopping{background:#fff0c9;color:#7b5300}
 .status-done{background:#dff4e7;color:#176b45}
 #listStatus{position:relative;z-index:1;margin:0 0 10px}
-.hero-link{position:relative;z-index:1;width:auto;min-height:36px;padding:0 11px;border-radius:11px;background:#ffffffc9;color:#145c39;font-size:12px;font-weight:800}
-.hero-link svg{width:16px;height:16px}
-#overview #newList{margin:14px 0 12px}
-#listCards{display:flex;flex-direction:column;gap:11px}
+#emptyState{padding-top:6px}
+#emptyState .empty .primary{margin:18px auto 0;padding:0 22px;width:auto}
+#listsDialog #newList{margin-bottom:14px}
+#listCards{display:flex;flex-direction:column;gap:10px;max-height:58dvh;overflow:auto;padding:2px}
+#listCards .list-card{border-radius:17px;min-height:auto;box-shadow:none;background:var(--paper);border:1px solid var(--line)}
 .list-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:5px;width:100%;min-height:auto;padding:15px 17px;text-align:left;background:white;border:1px solid var(--line);border-radius:20px;box-shadow:0 3px 8px #2c442508}
 .list-card-head{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px}
 .list-card b{font-size:18px;letter-spacing:-.35px;overflow-wrap:anywhere}
