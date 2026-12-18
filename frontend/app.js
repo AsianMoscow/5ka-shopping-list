@@ -57,7 +57,8 @@ $('stores').onclick = event=>{
   btn.scrollIntoView({block:'nearest',inline:'nearest'})
 }
 let {items, chips, queue} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
-let busy = false, shopping = false, editing, manual, toastTimer
+let busy = false, editing, manual, toastTimer
+let shopping = localStorage.getItem('shopping-mode') === '1'
 let loaded = !!localStorage.getItem('basket-v1')
 
 function save(){
@@ -135,6 +136,14 @@ function row(item){
 
 function render(){
   const done = items.filter(i=>i.bought)
+  if (shopping && loaded && !items.length){
+    shopping = false
+    localStorage.removeItem('shopping-mode')
+  }
+  document.body.classList.toggle('shopping',shopping)
+  $('mode').hidden = !shopping && done.length===items.length
+  $('mode').querySelector('span').textContent = shopping?'К редактированию':'Иду в магазин'
+  $('mode').querySelector('use').setAttribute('href',shopping?'#pen':'#cart')
   $('progress').innerHTML = items.length ? `Куплено <b>${done.length} из ${items.length}</b>` : 'Добавьте первый товар'
   $('bar').style.width = `${100*done.length/(items.length||1)}%`
   $('share').disabled = $('clearAll').disabled = !items.length
@@ -298,10 +307,9 @@ $('grid').onclick = e => {
 }
 $('mode').onclick = () => {
   shopping = !shopping
-  document.body.classList.toggle('shopping',shopping)
-  $('mode').setAttribute('aria-pressed',shopping)
-  $('mode').querySelector('span').textContent = shopping?'Завершить':'В магазине'
+  localStorage.setItem('shopping-mode',shopping?'1':'0')
   render()
+  $('mode').scrollIntoView({block:'nearest'})
 }
 $('menu').onclick = ()=>$('options').showModal()
 $('clearAll').onclick = () => { $('options').close(); remove(items) }
