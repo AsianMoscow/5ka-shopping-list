@@ -73,6 +73,9 @@ with database() as db:
                 position += 1
                 db.execute("INSERT INTO stores VALUES(?,?,?,?)", (key, name, badge, position))
         db.execute("PRAGMA user_version=5")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 5:
+        db.execute("""CREATE TABLE notes(store INTEGER PRIMARY KEY, text TEXT NOT NULL)""")
+        db.execute("PRAGMA user_version=6")
 
 
 class Item(BaseModel):
@@ -105,7 +108,8 @@ def snapshot(db):
     return {"items": [dict(row) for row in db.execute("SELECT * FROM items ORDER BY rowid")],
             "stores": [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")],
             "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")],
-            "trips": trips(db)}
+            "trips": trips(db),
+            "notes": {str(row["store"]): row["text"] for row in db.execute("SELECT store,text FROM notes ORDER BY store")}}
 
 
 @app.get("/api/items")
@@ -170,6 +174,7 @@ def update_store(change: StoreChange, response: Response):
                 db.execute("UPDATE stores SET name=?,badge=? WHERE id=?", (change.name, change.badge, key))
             elif change.action == "remove":
                 db.execute("UPDATE items SET store=0 WHERE store=?", (key,))
+                db.execute("DELETE FROM notes WHERE store=?", (key,))
                 db.execute("DELETE FROM stores WHERE id=?", (key,))
             else:
                 ids = [r[0] for r in db.execute("SELECT id FROM stores ORDER BY position,id")]
@@ -198,6 +203,7 @@ def update_trip(change: TripChange, response: Response):
             if change.action == "finish":
                 stores = [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")]
                 valid = {place["id"] for place in stores}
+                notes = {row["store"]: row["text"] for row in db.execute("SELECT store,text FROM notes")}
                 groups = []
                 for place in [*stores, {"id": 0, "name": "Без магазина", "badge": "🛒"}]:
                     rows = [{"name": item.name, "qty": item.qty, "unit": item.unit,
@@ -205,14 +211,40 @@ def update_trip(change: TripChange, response: Response):
                             for item in change.items
                             if (item.store if item.store in valid else 0) == place["id"]]
                     if rows:
-                        groups.append({**place, "items": rows})
+                        group = {**place, "items": rows}
+                        if place["id"] in notes:
+                            group["note"] = notes[place["id"]]
+                        groups.append(group)
                 if groups:
                     finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
                     db.execute("INSERT OR IGNORE INTO trips VALUES(?,?,?)",
                                (change.id, finished, json.dumps({"places": groups}, ensure_ascii=False)))
                     db.execute("DELETE FROM items")
+                    db.execute("DELETE FROM notes")
             else:
                 db.execute("DELETE FROM trips WHERE id=?", (change.trip,))
+        return snapshot(db)
+
+
+class NoteChange(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    id: str = Field(min_length=1, max_length=50)
+    action: Literal["note_set", "note_delete"]
+    store: int = Field(ge=0, le=2**53-1)
+    text: str = Field(default="", max_length=200)
+
+
+@app.post("/api/notes")
+def update_note(change: NoteChange, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with database() as db:
+        if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
+            valid = change.store == 0 or db.execute("SELECT 1 FROM stores WHERE id=?", (change.store,)).fetchone()
+            if change.action == "note_set" and change.text and valid:
+                db.execute("INSERT INTO notes VALUES(?,?) ON CONFLICT(store) DO UPDATE SET text=excluded.text",
+                           (change.store, change.text))
+            else:
+                db.execute("DELETE FROM notes WHERE store=?", (change.store,))
         return snapshot(db)
 
 

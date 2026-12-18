@@ -72,6 +72,10 @@ function changePlace(action,place){
   else if (action==='remove'){
     places.splice(index,1)
     items = items.map(i=>i.store===place.id?{...i,store:0}:i)
+    const nextNotes = {...notes}
+    delete nextNotes[place.id]
+    notes = nextNotes
+    if (editingNote===place.id && $('note').open) $('note').close()
     folded.delete(0)
   } else {
     const next = index+(action==='up'?-1:1)
@@ -156,14 +160,14 @@ $('stores').onclick = event=>{
   for (const chip of $('stores').children) chip.setAttribute('aria-pressed',chip===btn)
   btn.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-let {items, chips, queue, places=initialPlaces, trips=[]} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
+let {items, chips, queue, places=initialPlaces, trips=[], notes={}} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
 renderPlaces()
-let busy = false, editing, manual, toastTimer, currentTrip
+let busy = false, editing, manual, toastTimer, currentTrip, editingNote
 let shopping = localStorage.getItem('shopping-mode') === '1'
 let loaded = !!localStorage.getItem('basket-v1')
 
 function save(){
-  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue,places,trips}))
+  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue,places,trips,notes}))
 }
 
 // Keep edits in order, even when a request times out while the phone is offline.
@@ -173,7 +177,7 @@ async function sync(){
   try {
     do {
       const op = queue[0]
-      const endpoint = ['finish','delete_trip'].includes(op?.action) ? '/api/trips' : op?.store ? '/api/stores' : '/api/items'
+      const endpoint = ['finish','delete_trip'].includes(op?.action) ? '/api/trips' : op?.action?.startsWith('note_') ? '/api/notes' : op?.store ? '/api/stores' : '/api/items'
       const response = await fetch(endpoint,{
         method:op?'POST':'GET', body:JSON.stringify(op),
         headers:{'Content-Type':'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000)
@@ -190,7 +194,11 @@ async function sync(){
         }
         const tripsChanged = state.trips && JSON.stringify(trips)!==JSON.stringify(state.trips)
         if (tripsChanged) trips = state.trips
-        const changed = placesChanged || tripsChanged || !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
+        const nextNotes = state.notes || {}
+        const notesChanged = JSON.stringify(notes)!==JSON.stringify(nextNotes)
+        if (notesChanged) notes = nextNotes
+        if (notesChanged && editingNote!=null && $('note').open && editingNote!==0 && !places.some(p=>p.id===editingNote)) $('note').close()
+        const changed = placesChanged || tripsChanged || notesChanged || !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
         items = state.items
         chips = state.chips
         loaded = true
@@ -281,11 +289,14 @@ function render(){
     if (!group.length) continue
     const label = safe(name)
     const open = !folded.has(k)
+    const note = bought ? '' : notes[k] || ''
     html += `<section class="card">
-      <button class="heading" data-k="${k}" aria-expanded="${open}">
-        <span class="badge" aria-hidden="true">${bought?icon('tick'):badgeHtml(badge)}</span>
-        ${label}<span class="count">${group.length}</span>${icon('down')}
-      </button>${open ? group.map(row).join('') : ''}</section>`
+      <div class="group-head">
+        <button class="heading" data-k="${k}" aria-expanded="${open}">
+          <span class="badge" aria-hidden="true">${bought?icon('tick'):badgeHtml(badge)}</span>
+          ${label}<span class="count">${group.length}</span>${icon('down')}
+        </button>${bought?'':`<button class="note-btn" data-note="${k}" aria-label="${note?'Изменить записку':'Добавить записку'}: ${label}" title="Записка">${icon('pen')}</button>`}
+      </div>${note?`<p class="note">${safe(note)}</p>`:''}${open ? group.map(row).join('') : ''}</section>`
   }
   $('list').innerHTML = html
 }
@@ -293,6 +304,49 @@ function render(){
 function remove(rows){
   change('delete',rows)
   toast(rows.length===1 ? 'Товар удалён' : `Удалено: ${rows.length}`,()=>change('restore',rows))
+}
+
+function queueNote(store,text){
+  const value = text.trim()
+  if (value) notes = {...notes,[store]:value}
+  else { const next = {...notes}; delete next[store]; notes = next }
+  queue.push({id:uid(),action:value?'note_set':'note_delete',store,text:value})
+}
+function writeNote(store,text){
+  queueNote(store,text)
+  save(); render(); sync()
+}
+function openNote(store){
+  const place = store===0 ? unassigned : places.find(p=>p.id===store)
+  if (!place) return
+  editingNote = store
+  $('notePlace').textContent = `Группа «${place.name}»`
+  $('noteText').value = notes[store] || ''
+  $('deleteNote').hidden = !notes[store]
+  $('note').showModal()
+}
+$('noteForm').onsubmit = e=>{
+  e.preventDefault()
+  if (editingNote==null) return
+  writeNote(editingNote,$('noteText').value.trim())
+  $('note').close()
+}
+$('deleteNote').onclick = ()=>{
+  if (editingNote==null) return
+  writeNote(editingNote,'')
+  $('note').close()
+}
+
+function clearList(){
+  const rows = items.slice(), savedNotes = {...notes}
+  change('delete',rows)
+  for (const store of Object.keys(savedNotes)) queueNote(+store,'')
+  save(); render(); sync()
+  toast('Список очищен',()=>{
+    change('restore',rows)
+    for (const [store,text] of Object.entries(savedNotes)) queueNote(+store,text)
+    save(); render(); sync()
+  })
 }
 
 function toggle(item){
@@ -334,6 +388,10 @@ $('remove').onclick = () => {
 }
 $('list').onclick = event => {
   const btn = event.target.closest('button')
+  if (btn?.dataset.note !== undefined){
+    openNote(+btn.dataset.note)
+    return
+  }
   if (btn?.dataset.k !== undefined){
     const k = +btn.dataset.k
     folded.has(k) ? folded.delete(k) : folded.add(k)
@@ -436,7 +494,7 @@ $('clearAll').onclick = () => {
   $('clearConfirm').showModal()
 }
 $('cancelClear').onclick = ()=>$('clearConfirm').close()
-$('confirmClear').onclick = ()=>{ $('clearConfirm').close(); remove(items) }
+$('confirmClear').onclick = ()=>{ $('clearConfirm').close(); if (items.length) clearList() }
 $('clearBought').onclick = () => { $('options').close(); remove(items.filter(i=>i.bought)) }
 function tripStats(trip){
   let total = 0, bought = 0
@@ -464,6 +522,7 @@ function renderTrip(trip){
   $('tripMeta').textContent = `${tripDate(trip.finished_at)} · Куплено ${bought} из ${total} товаров`
   $('tripBody').innerHTML = trip.places.map(group=>`<section class="trip-group">
     <h3><span class="badge" aria-hidden="true">${badgeHtml(group.badge)}</span><span>${safe(group.name)}</span><span class="count">${group.items.length}</span></h3>
+    ${group.note?`<p class="note">${safe(group.note)}</p>`:''}
     ${group.items.map(item=>`<div class="trip-item">
       <span class="trip-mark ${item.bought?'done':''}" aria-label="${item.bought?'Куплено':'Не куплено'}">${item.bought?icon('tick'):''}</span>
       <span class="trip-name">${safe(item.name)}</span>
@@ -481,7 +540,11 @@ function makeTrip(id){
   for (const place of [...places,unassigned]){
     const rows = items.filter(i=>(i.store??0)===place.id)
       .map(({name,qty,unit,category,bought})=>({name,qty,unit,category,bought:+!!bought}))
-    if (rows.length) groups.push({id:place.id,name:place.name,badge:place.badge,items:rows})
+    if (rows.length){
+      const group = {id:place.id,name:place.name,badge:place.badge,items:rows}
+      if (notes[place.id]) group.note = notes[place.id]
+      groups.push(group)
+    }
   }
   return {id,finished_at:new Date().toISOString().slice(0,19)+'Z',places:groups}
 }
@@ -491,6 +554,7 @@ function finishTrip(){
   queue.push({id,action:'finish',items:items.map(i=>({...i}))})
   trips.unshift(makeTrip(id))
   items = []
+  notes = {}
   selectedStore = 0
   folded.clear()
   manual = null
@@ -525,10 +589,12 @@ $('historyList').onclick = e => {
 $('repeatTrip').onclick = ()=>{
   const trip = trips.find(t=>t.id===currentTrip)
   if (!trip) return
-  const rows = []
+  const rows = [], restoredNotes = []
   for (const group of trip.places){
     const place = places.find(p=>p.name.toLowerCase()===group.name.toLowerCase())
-    for (const item of group.items) rows.push({...item,id:uid(),bought:0,store:place?.id??0})
+    const store = place?.id ?? 0
+    if (group.note && !notes[store]) restoredNotes.push([store,group.note])
+    for (const item of group.items) rows.push({...item,id:uid(),bought:0,store})
   }
   if (!rows.length) return
   if (shopping){
@@ -539,6 +605,8 @@ $('repeatTrip').onclick = ()=>{
   $('trip').close()
   $('history').close()
   change('add',rows)
+  for (const [store,text] of restoredNotes) queueNote(store,text)
+  if (restoredNotes.length){ save(); render(); sync() }
   toast(`Добавлено из истории: ${rows.length}`)
 }
 $('deleteTrip').onclick = ()=>{
@@ -562,7 +630,8 @@ $('share').onclick = async () => {
   const sections = [...places,unassigned].map(({id,name})=>{
     const rows = items.filter(i=>(i.store??0)===id)
     if (!rows.length) return ''
-    return name+'\n'+rows.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
+    const note = notes[id] ? `\n💬 ${notes[id]}` : ''
+    return name+note+'\n'+rows.map(i=>`${i.bought?'✓':'•'} ${i.name} — ${amount(i)}`).join('\n')
   })
   const text = ['Покупки на сегодня',...sections.filter(Boolean)].join('\n\n')
   if (navigator.share){

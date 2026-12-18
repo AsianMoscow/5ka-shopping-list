@@ -72,7 +72,7 @@
 </dialog>
 <dialog id="clearConfirm">
   <button class="close" aria-label="Закрыть">×</button><h2>Очистить список?</h2>
-  <p id="clearText">Все товары будут удалены из текущего списка. История покупок сохранится.</p>
+  <p id="clearText">Все товары и записки к группам будут удалены из текущего списка. История покупок сохранится.</p>
   <div class="fields">
     <button type="button" id="cancelClear">Отмена</button>
     <button type="button" class="primary danger" id="confirmClear">Очистить</button>
@@ -105,6 +105,15 @@
     </label>
     <button class="primary">Сохранить</button>
     <button type="button" class="danger" id="deletePlace">Удалить место</button>
+  </form>
+</dialog>
+<dialog id="note">
+  <button class="close" aria-label="Закрыть">×</button><h2>Записка к группе</h2>
+  <p id="notePlace"></p>
+  <form id="noteForm">
+    <label>Записка<textarea id="noteText" maxlength="200" rows="3" placeholder="Например: покупать у женщины в среднем ряду"></textarea></label>
+    <button class="primary">Сохранить</button>
+    <button type="button" class="danger" id="deleteNote">Удалить записку</button>
   </form>
 </dialog>
 <dialog id="edit">
