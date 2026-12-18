@@ -27,7 +27,9 @@
 </svg>
 <main>
   <header>
-    <span class="logo"><svg><use href="#basket"/></svg></span>Мои покупки
+    <a class="brand" href="#/lists" aria-label="Мои покупки — на главную">
+      <span class="logo"><svg><use href="#basket"/></svg></span>Мои покупки
+    </a>
     <div class="head-actions">
       <button id="copyLink" aria-label="Скопировать ссылку на список" title="Скопировать ссылку" hidden><svg><use href="#link"/></svg></button>
       <button id="share" aria-label="Поделиться списком" title="Поделиться списком"><svg><use href="#export"/></svg></button>
@@ -42,12 +44,9 @@
     <img src="/bag.svg" alt="">
   </section>
   <div id="status" role="status"></div>
-  <section id="emptyState" hidden>
-    <div class="empty">
-      <h2>Списков пока нет</h2>
-      <p>Создайте первый список покупок и делитесь им по ссылке.</p>
-      <button class="primary" id="emptyCreate"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
-    </div>
+  <section id="home" hidden>
+    <button class="primary" id="newList"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
+    <div id="homeLists"></div>
   </section>
   <div id="doneBar" class="done-bar" hidden>
     <div><b>Список завершён</b><span id="doneDate"></span></div>
@@ -82,15 +81,10 @@
   <button id="clearAll" class="danger">Очистить список</button>
   <button id="deleteListBtn" class="danger">Удалить список</button>
 </dialog>
-<dialog id="listsDialog">
-  <button class="close" aria-label="Закрыть">×</button><h2>Все списки</h2>
-  <button class="primary" id="newList"><svg aria-hidden="true"><use href="#plus"/></svg>Создать список</button>
-  <div id="listCards"></div>
-</dialog>
 <dialog id="listDialog">
   <button class="close" aria-label="Закрыть">×</button><h2 id="listDialogTitle">Новый список</h2>
   <form id="listForm">
-    <label>Название списка<input id="listTitle" required maxlength="60" autocomplete="off" placeholder="Например, Продукты на неделю"></label>
+    <label>Название списка<input id="listTitle" required maxlength="60" autocomplete="off" placeholder="Например, Для мамы"></label>
     <div class="fields">
       <button type="button" id="cancelList">Отмена</button>
       <button class="primary">Сохранить</button>
