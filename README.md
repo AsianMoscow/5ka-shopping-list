@@ -54,6 +54,8 @@ tests/
   mobile.py            мобильный сценарий Playwright
 AGENTS.md              правила проекта для ИИ-агентов
 CLAUDE.md, GEMINI.md   ссылки на AGENTS.md для Claude Code и Gemini CLI
+CONTEXT.md             краткая выжимка состояния проекта для ИИ-агентов
+TASKS.md, tasks/       реестр задач, шаблон и файлы крупных задач
 preview.png            скриншот для README
 ```
 
