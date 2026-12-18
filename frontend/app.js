@@ -87,7 +87,10 @@ function openPlace(place){
   $('placeTitle').textContent = place?'Изменить место':'Новое место'
   $('placeName').value = place?.name??''
   $('placeName').setCustomValidity('')
-  $('placeBadge').value = place?.badge??'🏪'
+  const badge = place?.badge??'🏪'
+  $('placeBadge').value = symbols.includes(badge)?badge:'custom'
+  $('customBadge').value = symbols.includes(badge)?'':badge
+  showCustomBadge()
   $('deletePlace').hidden = !place
   $('place').showModal()
 }
@@ -95,7 +98,22 @@ $('manage').onclick = ()=>{
   $('options').close()
   $('places').showModal()
 }
-$('placeBadge').innerHTML = symbols.map(s=>`<option>${s}</option>`).join('')
+$('placeBadge').innerHTML = '<option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
+function showCustomBadge(){
+  const custom = $('placeBadge').value==='custom'
+  $('customBadgeField').hidden = !custom
+  $('customBadge').disabled = !custom
+  $('customBadge').setCustomValidity('')
+}
+$('placeBadge').onchange = ()=>{
+  showCustomBadge()
+  if (!$('customBadge').disabled) $('customBadge').focus()
+}
+$('customBadge').oninput = ()=>$('customBadge').setCustomValidity('')
+function isEmoji(text){
+  if ([...text].length>12) return false
+  return /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*|🏴[\u{E0020}-\u{E007E}]+\u{E007F})$/u.test(text)
+}
 $('newPlace').onclick = ()=>openPlace(null)
 $('placeList').onclick = e=>{
   const button = e.target.closest('button')
@@ -112,9 +130,15 @@ $('placeForm').onsubmit = e=>{
     field.setCustomValidity(name?'Такое место уже есть':'Введите название')
     return field.reportValidity()
   }
+  const custom = $('customBadge')
+  const badge = custom.disabled ? $('placeBadge').value : custom.value.trim()
+  if (!custom.disabled && !isEmoji(badge)){
+    custom.setCustomValidity('Введите один эмодзи, например 🥨')
+    return custom.reportValidity()
+  }
   // Assign an ID locally so offline items can reference a new place immediately.
   const id = editingPlace?.id ?? parseInt(crypto.randomUUID().replaceAll('-','').slice(0,12),16)+10
-  changePlace(editingPlace?'rename':'create',{id,name,badge:$('placeBadge').value})
+  changePlace(editingPlace?'rename':'create',{id,name,badge})
   $('place').close()
 }
 $('deletePlace').onclick = ()=>{

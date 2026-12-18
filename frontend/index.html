@@ -71,6 +71,9 @@
   <form id="placeForm">
     <label>Название<input id="placeName" required maxlength="40" autocomplete="off"></label>
     <label>Значок<select id="placeBadge"></select></label>
+    <label id="customBadgeField" hidden>Свой эмодзи
+      <input id="customBadge" placeholder="Введите или вставьте один эмодзи" autocomplete="off" disabled>
+    </label>
     <button class="primary">Сохранить</button>
     <button type="button" class="danger" id="deletePlace">Удалить место</button>
   </form>
