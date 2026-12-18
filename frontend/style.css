@@ -112,8 +112,10 @@ label{display:block;font-size:14px;margin-bottom:15px}
 .fields label{flex:1;min-width:0}
 dialog input,select,textarea{display:block;width:100%;font-size:16px;padding:12px;background:var(--paper);border-radius:12px;margin-top:6px}
 textarea{height:40vh}
-#finishText{margin:-8px 0 20px;color:#5a6f62;line-height:1.45}
-#finishTrip .fields button{flex:1}
+#finishText,#clearText{margin:-8px 0 20px;color:#5a6f62;line-height:1.45}
+#finishTrip .fields button,#clearConfirm .fields button{flex:1}
+#clearConfirm .primary.danger{background:#c94b3f;border-color:#c94b3f;color:white}
+#clearConfirm .primary.danger:hover{background:#b33d32}
 #historyList{display:flex;flex-direction:column;gap:10px;max-height:60dvh;overflow:auto}
 .trip-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--paper);border-radius:16px;padding:12px 14px;min-height:auto}
 .trip-card b{font-size:15px}

@@ -70,6 +70,14 @@
     <button type="button" class="primary" id="confirmFinish">Завершить</button>
   </div>
 </dialog>
+<dialog id="clearConfirm">
+  <button class="close" aria-label="Закрыть">×</button><h2>Очистить список?</h2>
+  <p id="clearText">Все товары будут удалены из текущего списка. История покупок сохранится.</p>
+  <div class="fields">
+    <button type="button" id="cancelClear">Отмена</button>
+    <button type="button" class="primary danger" id="confirmClear">Очистить</button>
+  </div>
+</dialog>
 <dialog id="history">
   <button class="close" aria-label="Закрыть">×</button><h2>История покупок</h2>
   <div id="historyList"></div>

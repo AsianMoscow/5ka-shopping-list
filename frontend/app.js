@@ -427,7 +427,13 @@ $('mode').onclick = () => {
   $('mode').scrollIntoView({block:'nearest'})
 }
 $('menu').onclick = ()=>$('options').showModal()
-$('clearAll').onclick = () => { $('options').close(); remove(items) }
+$('clearAll').onclick = () => {
+  $('options').close()
+  if (!items.length) return
+  $('clearConfirm').showModal()
+}
+$('cancelClear').onclick = ()=>$('clearConfirm').close()
+$('confirmClear').onclick = ()=>{ $('clearConfirm').close(); remove(items) }
 $('clearBought').onclick = () => { $('options').close(); remove(items.filter(i=>i.bought)) }
 function tripStats(trip){
   let total = 0, bought = 0
