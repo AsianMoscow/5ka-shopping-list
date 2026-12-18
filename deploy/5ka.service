@@ -4,7 +4,8 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/projects/5ka
-DynamicUser=yes
+User=opencode
+Group=opencode
 StateDirectory=shopping
 Environment=LIST_DB=/var/lib/shopping/list.sqlite
 Environment=EXAMPLES=0
@@ -13,6 +14,7 @@ Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
+PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target

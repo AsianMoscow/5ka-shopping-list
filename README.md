@@ -49,7 +49,7 @@ frontend/
   192.png, 512.png     иконки приложения
 deploy/
   5ka.service          systemd-служба
-  nginx.conf           шаблон конфигурации nginx
+  Caddyfile            блок сайта для обратного прокси Caddy
 tests/
   mobile.py            мобильный сценарий Playwright
 preview.png            скриншот для README
@@ -123,26 +123,26 @@ python3 -m venv .venv
 
 ## Развёртывание на VPS
 
-Пример для Debian/Ubuntu с доменом `5ka.big-black.store`. Порт 8000 должен оставаться локальным.
+Пример для Ubuntu 24.04 с доменом `5ka.big-black.store` и обратным прокси Caddy. Порт 8000 должен оставаться локальным. Если используется nginx, проксируйте на `127.0.0.1:8000` аналогично и выпустите сертификат через certbot.
 
-1. Установите пакеты: `python3-venv`, `nginx`, `certbot`, `python3-certbot-nginx`. Направьте A-запись домена на IP сервера.
+1. Установите `python3-venv` и `caddy`. Направьте A-запись домена на IP сервера; для выпуска HTTPS-сертификата Caddy нужны доступные порты 80 и 443.
 2. Разместите проект в `/opt/projects/5ka`, создайте окружение на сервере и установите зависимости:
    ```sh
    python3 -m venv /opt/projects/5ka/.venv
    /opt/projects/5ka/.venv/bin/python -m pip install -r /opt/projects/5ka/backend/requirements.txt
    ```
-3. Скопируйте `deploy/5ka.service` в `/etc/systemd/system/5ka.service`, затем:
+3. Скопируйте `deploy/5ka.service` в `/etc/systemd/system/5ka.service`. Служба работает от пользователя `opencode` (владельца каталога проекта), хранит пустую базу в `/var/lib/shopping/list.sqlite` (демо-товары отключены через `EXAMPLES=0`) и слушает `127.0.0.1:8000`. Затем:
    ```sh
    systemctl daemon-reload
    systemctl enable --now 5ka
    ```
-   Служба работает от динамического пользователя, хранит пустую базу в `/var/lib/shopping/list.sqlite` (демо-товары отключены через `EXAMPLES=0`) и слушает `127.0.0.1:8000`.
-4. Замените домен в `deploy/nginx.conf`, если он отличается, и скопируйте файл в `/etc/nginx/conf.d/5ka.conf`. Проверьте `nginx -t` и перезагрузите nginx.
-5. Выпустите сертификат и включите перенаправление на HTTPS:
+4. Добавьте блок из `deploy/Caddyfile` в `/etc/caddy/Caddyfile` (замените домен, если он отличается). Проверьте конфигурацию и примените её:
    ```sh
-   certbot --nginx --redirect -d 5ka.big-black.store
+   caddy validate --config /etc/caddy/Caddyfile
+   systemctl reload caddy
    ```
-6. Проверьте `https://5ka.big-black.store`, сохранение данных после перезапуска службы и установку на экран телефона. Порт 8000 не должен быть доступен снаружи.
+   Caddy сам получит и будет обновлять сертификат Let's Encrypt и перенаправит HTTP на HTTPS.
+5. Проверьте `https://5ka.big-black.store`, сохранение данных после перезапуска службы (`systemctl restart 5ka`) и установку на экран телефона.
 
 При обновлении статических файлов меняйте версию кэша (`version`) в `frontend/sw.js`, иначе установленные PWA могут продолжить использовать старую оболочку.
 
