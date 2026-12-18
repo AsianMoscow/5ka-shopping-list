@@ -49,9 +49,9 @@ const folded = new Set()
 const symbols = ['🛒','🛠️','🥬','🛍️','🥐','🧲','🧴','🍷','🐟','💊','🏪','🥩','🧀','☕','🐾','🌷','🎁','🏠','🚗','📦']
 const initialPlaces = ['Строительный магазин','Рынок','Пятёрочка','Кафе-пекарня','Магнит','Магнит Косметик','КБ','Рыбный','Аптека']
   .map((name,i)=>({name,id:i+1,badge:symbols[i+1]}))
-  .map(p=>p.id===5?{...p,badge:'magnit'}:p.id===6?{...p,badge:'magnitcos'}:p.id===7?{...p,badge:'kb'}:p)
+  .map(p=>p.id===3?{...p,badge:'pyaterochka'}:p.id===5?{...p,badge:'magnit'}:p.id===6?{...p,badge:'magnitcos'}:p.id===7?{...p,badge:'kb'}:p.id===9?{...p,badge:'pharmacy'}:p)
   .concat({name:'Прочее',id:10,badge:'📦'},{name:'Ozon',id:11,badge:'ozon'},{name:'Wildberries',id:12,badge:'wildberries'})
-const logoBadges = {kb:'/kb.svg',magnit:'/magnit.svg',magnitcos:'/magnit-cosmetics.svg',wildberries:'/wildberries.svg',ozon:'/ozon.svg'}
+const logoBadges = {kb:'/kb.svg',magnit:'/magnit.svg',magnitcos:'/magnit-cosmetics.svg',wildberries:'/wildberries.svg',ozon:'/ozon.svg',pyaterochka:'/pyaterochka.svg',pharmacy:'/pharmacy.svg'}
 const badgeHtml = badge => logoBadges[badge] ? `<img class="brand-mark" src="${logoBadges[badge]}" alt="">` : safe(badge)
 const unassigned = {name:'Без магазина',id:0,badge:'🛒'}
 let selectedStore = 0
@@ -111,7 +111,7 @@ $('manage').onclick = ()=>{
   $('options').close()
   $('places').showModal()
 }
-$('placeBadge').innerHTML = '<option value="kb">Логотип КБ</option><option value="magnit">Логотип Магнит</option><option value="magnitcos">Логотип Магнит Косметик</option><option value="wildberries">Логотип Wildberries</option><option value="ozon">Логотип Ozon</option><option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
+$('placeBadge').innerHTML = '<option value="pyaterochka">Логотип Пятёрочка</option><option value="kb">Логотип КБ</option><option value="magnit">Логотип Магнит</option><option value="magnitcos">Логотип Магнит Косметик</option><option value="wildberries">Логотип Wildberries</option><option value="ozon">Логотип Ozon</option><option value="pharmacy">Зелёный крест со змеёй</option><option value="custom">Свой эмодзи…</option>'+symbols.map(s=>`<option>${s}</option>`).join('')
 function showCustomBadge(){
   const custom = $('placeBadge').value==='custom'
   $('customBadgeField').hidden = !custom

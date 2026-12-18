@@ -134,6 +134,10 @@ with database() as db:
             position = db.execute("SELECT COALESCE(MAX(position),0) FROM stores").fetchone()[0]
             db.execute("INSERT INTO stores VALUES(?,?,?,?)", (12, "Wildberries", "wildberries", position + 1))
         db.execute("PRAGMA user_version=8")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 8:
+        for key, old_badge, new_badge in [(3, "🛍️", "pyaterochka"), (9, "💊", "pharmacy")]:
+            db.execute("UPDATE stores SET badge=? WHERE id=? AND badge=?", (new_badge, key, old_badge))
+        db.execute("PRAGMA user_version=9")
 
 
 class Item(BaseModel):
