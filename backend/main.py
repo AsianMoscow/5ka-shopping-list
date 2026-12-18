@@ -1,6 +1,8 @@
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -61,6 +63,9 @@ with database() as db:
         db.execute("DROP TABLE items")
         db.execute("ALTER TABLE items_v3 RENAME TO items")
         db.execute("PRAGMA user_version=3")
+    if db.execute("PRAGMA user_version").fetchone()[0] == 3:
+        db.execute("""CREATE TABLE trips(id TEXT PRIMARY KEY, finished_at TEXT NOT NULL, data TEXT NOT NULL)""")
+        db.execute("PRAGMA user_version=4")
 
 
 class Item(BaseModel):
@@ -80,10 +85,20 @@ class Change(BaseModel):
     items: list[Item] = Field(min_length=1, max_length=5000)
 
 
+def trips(db):
+    result = []
+    for row in db.execute("SELECT id,finished_at,data FROM trips ORDER BY finished_at DESC,rowid DESC"):
+        trip = json.loads(row["data"])
+        trip.update(id=row["id"], finished_at=row["finished_at"])
+        result.append(trip)
+    return result
+
+
 def snapshot(db):
     return {"items": [dict(row) for row in db.execute("SELECT * FROM items ORDER BY rowid")],
             "stores": [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")],
-            "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")]}
+            "chips": [r[0] for r in db.execute("SELECT name FROM frequent ORDER BY hits DESC,rowid DESC LIMIT 10")],
+            "trips": trips(db)}
 
 
 @app.get("/api/items")
@@ -157,6 +172,40 @@ def update_store(change: StoreChange, response: Response):
                     if 0 <= j < len(ids):
                         ids[i], ids[j] = ids[j], ids[i]
                         db.executemany("UPDATE stores SET position=? WHERE id=?", enumerate(ids, 1))
+        return snapshot(db)
+
+
+class TripChange(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    id: str = Field(min_length=1, max_length=50)
+    action: Literal["finish", "delete_trip"]
+    items: list[Item] = Field(default_factory=list, max_length=5000)
+    trip: str = Field(default="", max_length=50)
+
+
+@app.post("/api/trips")
+def update_trip(change: TripChange, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with database() as db:
+        if db.execute("INSERT OR IGNORE INTO operations VALUES(?)", (change.id,)).rowcount:
+            if change.action == "finish":
+                stores = [dict(row) for row in db.execute("SELECT id,name,badge FROM stores ORDER BY position,id")]
+                valid = {place["id"] for place in stores}
+                groups = []
+                for place in [*stores, {"id": 0, "name": "Без магазина", "badge": "🛒"}]:
+                    rows = [{"name": item.name, "qty": item.qty, "unit": item.unit,
+                             "category": item.category, "bought": int(item.bought)}
+                            for item in change.items
+                            if (item.store if item.store in valid else 0) == place["id"]]
+                    if rows:
+                        groups.append({**place, "items": rows})
+                if groups:
+                    finished = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                    db.execute("INSERT OR IGNORE INTO trips VALUES(?,?,?)",
+                               (change.id, finished, json.dumps({"places": groups}, ensure_ascii=False)))
+                    db.execute("DELETE FROM items")
+            else:
+                db.execute("DELETE FROM trips WHERE id=?", (change.trip,))
         return snapshot(db)
 
 

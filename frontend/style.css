@@ -112,6 +112,27 @@ label{display:block;font-size:14px;margin-bottom:15px}
 .fields label{flex:1;min-width:0}
 dialog input,select,textarea{display:block;width:100%;font-size:16px;padding:12px;background:var(--paper);border-radius:12px;margin-top:6px}
 textarea{height:40vh}
+#finishText{margin:-8px 0 20px;color:#5a6f62;line-height:1.45}
+#finishTrip .fields button{flex:1}
+#historyList{display:flex;flex-direction:column;gap:10px;max-height:60dvh;overflow:auto}
+.trip-card{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--paper);border-radius:16px;padding:12px 14px;min-height:auto}
+.trip-card b{font-size:15px}
+.trip-card span{font-size:14px;color:#3c6049}
+.trip-card small{font-size:13px;color:#718177;font-weight:600}
+.history-empty{display:flex;flex-direction:column;gap:4px;padding:24px 4px;color:#657668;text-align:center}
+.history-empty b{font-size:16px;color:var(--ink)}
+#tripMeta{margin:-10px 0 14px;font-size:14px;color:#657668}
+#tripBody{display:flex;flex-direction:column;gap:12px;max-height:46dvh;overflow:auto;margin-bottom:16px;padding-right:2px}
+.trip-group h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 5px}
+.trip-group h3 .badge{width:30px;height:30px;font-size:17px}
+.trip-group h3 .count{margin-left:auto}
+.trip-item{display:flex;align-items:center;gap:8px;min-height:36px;border-top:1px solid #eef0eb;font-size:15px}
+.trip-mark{width:20px;height:20px;border-radius:50%;border:2px solid #bac9bf;flex:none;display:grid;place-items:center}
+.trip-mark.done{background:var(--green);border-color:var(--green);color:white}
+.trip-mark svg{width:13px;stroke-width:3}
+.trip-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.trip-amount{color:#657668;font-size:14px;white-space:nowrap}
+#repeatTrip{margin-bottom:8px}
 @media(hover:hover){
  button:hover:not(.primary,.heading,.name,#mode){background:#e8f5e9}
  .name:hover{color:var(--green)}

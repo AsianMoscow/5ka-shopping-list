@@ -153,14 +153,14 @@ $('stores').onclick = event=>{
   for (const chip of $('stores').children) chip.setAttribute('aria-pressed',chip===btn)
   btn.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-let {items, chips, queue, places=initialPlaces} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
+let {items, chips, queue, places=initialPlaces, trips=[]} = JSON.parse(localStorage.getItem('basket-v1') || '{"items":[],"chips":[],"queue":[]}')
 renderPlaces()
-let busy = false, editing, manual, toastTimer
+let busy = false, editing, manual, toastTimer, currentTrip
 let shopping = localStorage.getItem('shopping-mode') === '1'
 let loaded = !!localStorage.getItem('basket-v1')
 
 function save(){
-  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue,places}))
+  localStorage.setItem('basket-v1', JSON.stringify({items,chips,queue,places,trips}))
 }
 
 // Keep edits in order, even when a request times out while the phone is offline.
@@ -170,7 +170,8 @@ async function sync(){
   try {
     do {
       const op = queue[0]
-      const response = await fetch(op?.store?'/api/stores':'/api/items',{
+      const endpoint = ['finish','delete_trip'].includes(op?.action) ? '/api/trips' : op?.store ? '/api/stores' : '/api/items'
+      const response = await fetch(endpoint,{
         method:op?'POST':'GET', body:JSON.stringify(op),
         headers:{'Content-Type':'application/json'},cache:'no-store',signal:AbortSignal.timeout(8000)
       })
@@ -184,11 +185,21 @@ async function sync(){
           renderPlaces()
           if (editingPlace && $('place').open && !places.some(p=>p.id===editingPlace.id)) $('place').close()
         }
-        const changed = placesChanged || !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
+        const tripsChanged = state.trips && JSON.stringify(trips)!==JSON.stringify(state.trips)
+        if (tripsChanged) trips = state.trips
+        const changed = placesChanged || tripsChanged || !loaded || JSON.stringify([items,chips]) !== JSON.stringify([state.items,state.chips])
         items = state.items
         chips = state.chips
         loaded = true
         if (changed) render()
+        if (tripsChanged){
+          if ($('history').open) renderHistory()
+          if ($('trip').open){
+            const trip = trips.find(t=>t.id===currentTrip)
+            if (trip) openTrip(trip,false)
+            else { $('trip').close(); toast('Поход удалён с другого устройства') }
+          }
+        }
       }
       save()
       $('status').textContent = ''
@@ -250,7 +261,7 @@ function render(){
   $('mode').querySelector('use').setAttribute('href',shopping?'#pen':'#cart')
   $('progress').innerHTML = items.length ? `Куплено <b>${done.length} из ${items.length}</b>` : 'Добавьте первый товар'
   $('bar').style.width = `${100*done.length/(items.length||1)}%`
-  $('share').disabled = $('clearAll').disabled = !items.length
+  $('share').disabled = $('clearAll').disabled = $('finishBtn').disabled = !items.length
   $('clearBought').disabled = !done.length
   const suggestions = [...new Set([...chips,...Object.keys(defaults)])]
   $('chips').innerHTML = suggestions.map(name => {
@@ -418,6 +429,119 @@ $('mode').onclick = () => {
 $('menu').onclick = ()=>$('options').showModal()
 $('clearAll').onclick = () => { $('options').close(); remove(items) }
 $('clearBought').onclick = () => { $('options').close(); remove(items.filter(i=>i.bought)) }
+function tripStats(trip){
+  let total = 0, bought = 0
+  for (const group of trip.places){
+    total += group.items.length
+    bought += group.items.filter(i=>i.bought).length
+  }
+  return {total, bought}
+}
+const tripDate = value => new Date(value).toLocaleString('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'})
+function renderHistory(){
+  const html = trips.map(trip=>{
+    const {total,bought} = tripStats(trip)
+    const names = trip.places.map(group=>group.name).join(' · ')
+    return `<button class="trip-card" data-trip="${safe(trip.id)}">
+      <b>${safe(tripDate(trip.finished_at))}</b>
+      <span>Куплено ${bought} из ${total} товаров</span>
+      <small>${safe(names)}</small>
+    </button>`
+  }).join('')
+  $('historyList').innerHTML = html || '<div class="history-empty"><b>История пока пуста</b><span>Завершённые походы появятся здесь.</span></div>'
+}
+function renderTrip(trip){
+  const {total,bought} = tripStats(trip)
+  $('tripMeta').textContent = `${tripDate(trip.finished_at)} · Куплено ${bought} из ${total} товаров`
+  $('tripBody').innerHTML = trip.places.map(group=>`<section class="trip-group">
+    <h3><span class="badge" aria-hidden="true">${safe(group.badge)}</span><span>${safe(group.name)}</span><span class="count">${group.items.length}</span></h3>
+    ${group.items.map(item=>`<div class="trip-item">
+      <span class="trip-mark ${item.bought?'done':''}" aria-label="${item.bought?'Куплено':'Не куплено'}">${item.bought?icon('tick'):''}</span>
+      <span class="trip-name">${safe(item.name)}</span>
+      <span class="trip-amount">${amount(item)}</span>
+    </div>`).join('')}
+  </section>`).join('')
+}
+function openTrip(trip, show=true){
+  currentTrip = trip.id
+  renderTrip(trip)
+  if (show && !$('trip').open) $('trip').showModal()
+}
+function makeTrip(id){
+  const groups = []
+  for (const place of [...places,unassigned]){
+    const rows = items.filter(i=>(i.store??0)===place.id)
+      .map(({name,qty,unit,category,bought})=>({name,qty,unit,category,bought:+!!bought}))
+    if (rows.length) groups.push({id:place.id,name:place.name,badge:place.badge,items:rows})
+  }
+  return {id,finished_at:new Date().toISOString().slice(0,19)+'Z',places:groups}
+}
+function finishTrip(){
+  if (!items.length) return
+  const id = uid()
+  queue.push({id,action:'finish',items:items.map(i=>({...i}))})
+  trips.unshift(makeTrip(id))
+  items = []
+  selectedStore = 0
+  folded.clear()
+  manual = null
+  shopping = false
+  localStorage.removeItem('shopping-mode')
+  $('entry').value = ''
+  save()
+  renderPlaces()
+  render()
+  toast('Покупки сохранены в истории')
+  sync()
+}
+$('finishBtn').onclick = ()=>{
+  $('options').close()
+  if (!items.length) return
+  const done = items.filter(i=>i.bought).length
+  $('finishText').textContent = `Куплено ${done} из ${items.length} товаров. Список будет сохранён в истории и очищен.`
+  $('finishTrip').showModal()
+}
+$('cancelFinish').onclick = ()=>$('finishTrip').close()
+$('confirmFinish').onclick = ()=>{ $('finishTrip').close(); finishTrip() }
+$('historyBtn').onclick = ()=>{
+  $('options').close()
+  renderHistory()
+  $('history').showModal()
+}
+$('historyList').onclick = e => {
+  const card = e.target.closest('[data-trip]')
+  const trip = trips.find(t=>t.id===card?.dataset.trip)
+  if (trip) openTrip(trip)
+}
+$('repeatTrip').onclick = ()=>{
+  const trip = trips.find(t=>t.id===currentTrip)
+  if (!trip) return
+  const rows = []
+  for (const group of trip.places){
+    const place = places.find(p=>p.name.toLowerCase()===group.name.toLowerCase())
+    for (const item of group.items) rows.push({...item,id:uid(),bought:0,store:place?.id??0})
+  }
+  if (!rows.length) return
+  if (shopping){
+    shopping = false
+    localStorage.removeItem('shopping-mode')
+  }
+  folded.clear()
+  $('trip').close()
+  $('history').close()
+  change('add',rows)
+  toast(`Добавлено из истории: ${rows.length}`)
+}
+$('deleteTrip').onclick = ()=>{
+  const trip = trips.find(t=>t.id===currentTrip)
+  if (!trip || !confirm('Удалить поход из истории?')) return
+  queue.push({id:uid(),action:'delete_trip',trip:trip.id})
+  trips = trips.filter(t=>t.id!==trip.id)
+  save()
+  renderHistory()
+  $('trip').close()
+  sync()
+}
 document.querySelectorAll('dialog').forEach(dialog=>{
   dialog.querySelector('.close').onclick = ()=>dialog.close()
   dialog.onclick = e=>{

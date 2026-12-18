@@ -56,9 +56,30 @@
 </div>
 <dialog id="options">
   <button class="close" aria-label="Закрыть">×</button><h2>Мои покупки</h2>
+  <button id="finishBtn">Завершить покупки</button>
+  <button id="historyBtn">История покупок</button>
   <button id="manage">Места покупки</button>
   <button id="clearBought">Удалить купленное</button>
   <button id="clearAll" class="danger">Очистить список</button>
+</dialog>
+<dialog id="finishTrip">
+  <button class="close" aria-label="Закрыть">×</button><h2>Завершить покупки?</h2>
+  <p id="finishText"></p>
+  <div class="fields">
+    <button type="button" id="cancelFinish">Отмена</button>
+    <button type="button" class="primary" id="confirmFinish">Завершить</button>
+  </div>
+</dialog>
+<dialog id="history">
+  <button class="close" aria-label="Закрыть">×</button><h2>История покупок</h2>
+  <div id="historyList"></div>
+</dialog>
+<dialog id="trip">
+  <button class="close" aria-label="Закрыть">×</button><h2>Поход в магазины</h2>
+  <p id="tripMeta"></p>
+  <div id="tripBody"></div>
+  <button type="button" class="primary" id="repeatTrip">Повторить покупки</button>
+  <button type="button" class="danger" id="deleteTrip">Удалить поход</button>
 </dialog>
 <dialog id="picker"><button class="close" aria-label="Закрыть">×</button><h2>Категория</h2><div id="grid"></div></dialog>
 <dialog id="places">
