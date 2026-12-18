@@ -576,6 +576,10 @@ $('finishBtn').onclick = ()=>{
 }
 $('cancelFinish').onclick = ()=>$('finishTrip').close()
 $('confirmFinish').onclick = ()=>{ $('finishTrip').close(); finishTrip() }
+$('aboutBtn').onclick = ()=>{
+  $('options').close()
+  $('about').showModal()
+}
 $('historyBtn').onclick = ()=>{
   $('options').close()
   renderHistory()

@@ -124,6 +124,16 @@ dialog input,select,textarea{display:block;width:100%;font-size:16px;padding:12p
 textarea{height:40vh}
 #noteText{height:auto;min-height:96px;resize:vertical}
 #notePlace{margin:-10px 0 14px;color:#657668;font-size:14px}
+.about-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.about-head img{width:54px;height:54px;border-radius:16px;flex:none}
+.about-head b{display:block;font-size:19px;letter-spacing:-.3px}
+.about-head span{font-size:13px;color:#657668}
+.about-text{margin:0 0 14px;color:#4a6254;font-size:15px;line-height:1.45}
+.about-info{margin:0 0 16px;display:flex;flex-direction:column;gap:6px}
+.about-info div{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid #eef0eb;padding-bottom:6px}
+.about-info dt{color:#657668}
+.about-info dd{margin:0;font-weight:700;text-align:right;overflow-wrap:anywhere}
+.about-link{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;background:#e8f5e9;color:#145c39;font-weight:700;text-decoration:none;padding:0 12px;text-align:center;overflow-wrap:anywhere}
 #finishText,#clearText{margin:-8px 0 20px;color:#5a6f62;line-height:1.45}
 #finishTrip .fields button,#clearConfirm .fields button{flex:1}
 #clearConfirm .primary.danger{background:#c94b3f;border-color:#c94b3f;color:white}

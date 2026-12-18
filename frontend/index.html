@@ -59,6 +59,7 @@
   <button id="finishBtn">Завершить покупки</button>
   <button id="historyBtn">История покупок</button>
   <button id="manage">Места покупки</button>
+  <button id="aboutBtn">О приложении</button>
   <button id="clearBought">Удалить купленное</button>
   <button id="clearAll" class="danger">Очистить список</button>
 </dialog>
@@ -88,6 +89,19 @@
   <div id="tripBody"></div>
   <button type="button" class="primary" id="repeatTrip">Повторить покупки</button>
   <button type="button" class="danger" id="deleteTrip">Удалить поход</button>
+</dialog>
+<dialog id="about">
+  <button class="close" aria-label="Закрыть">×</button><h2>О приложении</h2>
+  <div class="about-head">
+    <img src="/192.png" alt="">
+    <div><b>Мои покупки</b><span>Совместный список покупок</span></div>
+  </div>
+  <p class="about-text">Удобный помощник для совместного составления списка покупок: группируйте товары по магазинам, добавляйте записки к группам и сохраняйте историю походов.</p>
+  <dl class="about-info">
+    <div><dt>Автор</dt><dd>Артём Asian</dd></div>
+    <div><dt>Лицензия</dt><dd>GNU GPL v3.0</dd></div>
+  </dl>
+  <a class="about-link" href="https://github.com/AsianMoscow/5ka-shopping-list" target="_blank" rel="noopener noreferrer">Исходный код на GitHub</a>
 </dialog>
 <dialog id="picker"><button class="close" aria-label="Закрыть">×</button><h2>Категория</h2><div id="grid"></div></dialog>
 <dialog id="places">
