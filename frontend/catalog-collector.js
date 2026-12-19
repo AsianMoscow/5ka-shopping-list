@@ -70,7 +70,42 @@
       const hint = status === 403 ? ' (403: сессия или лимит запросов; попробуйте обновить страницу 5ka.ru и запустить снова)' : ''
       throw new Error((lastError && lastError.message ? lastError.message : 'API недоступен') + hint)
     }
-    const findStore = () => {
+    const readPageCatalog = () => {
+      let data = null
+      const node = document.getElementById('__NEXT_DATA__')
+      if (node) {
+        try { data = JSON.parse(node.textContent) } catch (e) {}
+      }
+      if (!data) {
+        const match = document.documentElement.innerHTML.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)
+        if (match) {
+          try { data = JSON.parse(match[1]) } catch (e) {}
+        }
+      }
+      const props = data && data.props && data.props.pageProps && data.props.pageProps.props || {}
+      let catalog = {}
+      let mode = 'delivery'
+      try { catalog = JSON.parse(props.catalogStore || '{}') } catch (e) {}
+      try { mode = JSON.parse(props.catalogModeStore || '{}').mode || 'delivery' } catch (e) {}
+      const categories = []
+      const seen = new Set()
+      const add = (id, name) => {
+        if (id != null && name && !seen.has(String(id))) {
+          seen.add(String(id))
+          categories.push({id: String(id), name: String(name)})
+        }
+      }
+      for (const section of catalog._sections || []) {
+        const children = Array.isArray(section.categories) ? section.categories : []
+        if (children.length) {
+          for (const child of children) add(child.id, child.name || section.name)
+        } else {
+          add(section.id, section.name)
+        }
+      }
+      return {storeId: catalog.storeId ? String(catalog.storeId) : '', mode, categories}
+    }
+    const findStoreFallback = () => {
       const chunks = [location.href, document.cookie]
       for (const storage of [localStorage, sessionStorage]) {
         for (let i = 0; i < storage.length; i++) {
@@ -139,11 +174,17 @@
       reader.onerror = reject
       reader.readAsDataURL(blob)
     })
-    const store = findStore()
-    if (!store) return fail('Код магазина не найден. Выберите магазин на 5ka.ru и повторите.')
-    log('Магазин:', store)
-    const categoriesPayload = await apiGet(`/catalog/v2/stores/${encodeURIComponent(store)}/categories?mode=store&include_restrict=true&include_subcategories=1`)
-    const categories = flattenCategories(listFrom(categoriesPayload))
+    const page = readPageCatalog()
+    const store = page.storeId || findStoreFallback()
+    if (!store) return fail('Код магазина не найден. Откройте https://5ka.ru/catalog/, выберите магазин и повторите.')
+    const mode = page.mode || 'delivery'
+    log('Магазин:', store, 'Режим:', mode)
+    let categories = page.categories
+    if (categories.length) log('Категорий со страницы:', categories.length)
+    if (!categories.length) {
+      const categoriesPayload = await apiGet(`/catalog/v3/stores/${encodeURIComponent(store)}/categories?mode=${encodeURIComponent(mode)}&include_subcategories=1&include_restrict=true`)
+      categories = flattenCategories(listFrom(categoriesPayload))
+    }
     if (!categories.length) return fail('Категории не найдены.')
     log('Категорий:', categories.length)
     const products = new Map()
@@ -153,7 +194,7 @@
       let offset = 0
       try {
         while (offset < 10000) {
-          const payload = await apiGet(`/catalog/v2/stores/${encodeURIComponent(store)}/categories/${encodeURIComponent(category.id)}/products?mode=store&include_restrict=true&limit=100&offset=${offset}`)
+          const payload = await apiGet(`/catalog/v2/stores/${encodeURIComponent(store)}/categories/${encodeURIComponent(category.id)}/products?mode=${encodeURIComponent(mode)}&include_restrict=true&limit=499&offset=${offset}`)
           const items = listFrom(payload)
           for (const raw of items) {
             const id = raw && (raw.id ?? raw.plu ?? raw.code)
@@ -162,9 +203,9 @@
             const key = String(id)
             if (!products.has(key)) products.set(key, {id: key, name: String(name).trim(), category: category.name, url: imageUrl(raw)})
           }
-          offset += 100
-          if (items.length < 100) break
-          await sleep(180)
+          offset += 499
+          if (items.length < 499) break
+          await sleep(300)
         }
       } catch (error) {
         skipped++
