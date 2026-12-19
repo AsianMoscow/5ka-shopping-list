@@ -1,7 +1,7 @@
 importScripts('/version.js')
 const version = 'shopping-' + self.APP_VERSION
 const food = '1f345 1f952 1f34c 1f95b 1f9c0 1f35e 1f357 1f34e 1f95a 1f35a 1f966 1f36b 1f9fc 1f9f4 1f4e6 2615 1f4a7 1f41f 1f9c3'
-const files = ['/','/index.html','/style.css','/version.js','/app.js','/manrope.woff2','/bag.svg','/ozon.svg','/kb.svg','/magnit.svg','/magnit-cosmetics.svg','/wildberries.svg','/pyaterochka.svg','/pharmacy.svg','/manifest.webmanifest','/192.png','/512.png',
+const files = ['/','/index.html','/style.css','/version.js','/app.js','/manrope.woff2','/bag.svg','/ozon.svg','/kb.svg','/magnit.svg','/magnit-cosmetics.svg','/wildberries.svg','/pyaterochka.svg','/pharmacy.svg','/catalog-collector.js','/manifest.webmanifest','/192.png','/512.png',
   ...`${food} 1f35d 1f950 1f954 1f955 1f969 1f96c 1f9c8`.split(' ').map(code=>`/food/${code}.svg`)]
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(version)
@@ -16,6 +16,13 @@ self.addEventListener('activate',event=>{
 })
 self.addEventListener('fetch',event=>{
   const url = new URL(event.request.url)
+  if(event.request.method==='GET' && url.origin===location.origin && url.pathname.startsWith('/catalog-img/')){
+    event.respondWith(caches.open('catalog-images').then(cache=>cache.match(url.pathname).then(hit=>hit || fetch(event.request).then(response=>{
+      if(response.ok) cache.put(url.pathname,response.clone())
+      return response
+    }))))
+    return
+  }
   if(event.request.method==='GET' && url.origin===location.origin && files.includes(url.pathname)){
     event.respondWith(fetch(event.request,{cache:'no-store'}).then(response=>{
       if(response.ok){

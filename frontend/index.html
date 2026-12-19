@@ -24,6 +24,7 @@
   <symbol id="cart" viewBox="0 0 24 24"><path d="M2 3h3l3 13h11l3-9H6M9 20h.3M18 20h.3"/></symbol>
   <symbol id="pen" viewBox="0 0 24 24"><path d="M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zM14 6l4 4"/></symbol>
   <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="catalog" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16M10 10v9"/></symbol>
 </svg>
 <main>
   <header>
@@ -66,6 +67,7 @@
   <div id="stores" role="group" aria-label="Где купить"></div>
   <form id="add">
     <button type="button" id="category" aria-label="Выбрать категорию"><svg><use href="#pen"/></svg></button>
+    <button type="button" id="catalogBtn" aria-label="Добавить из каталога" title="Добавить из каталога"><svg><use href="#catalog"/></svg></button>
     <input id="entry" placeholder="Что купить?" maxlength="80" autocomplete="off" aria-label="Что купить?" enterkeyhint="done">
     <button class="primary" aria-label="Добавить"><svg><use href="#plus"/></svg></button>
   </form>
@@ -161,6 +163,29 @@
     <button class="primary">Сохранить</button>
     <button class="danger" id="remove" type="button">Удалить товар</button>
   </form>
+</dialog>
+<dialog id="catalogDialog">
+  <button class="close" aria-label="Закрыть">×</button><h2>Добавить из каталога</h2>
+  <input id="catalogSearch" type="search" placeholder="Поиск товара" maxlength="80" autocomplete="off" aria-label="Поиск по каталогу">
+  <div id="catalogCats" role="group" aria-label="Категории каталога"></div>
+  <div id="catalogNotice" role="status"></div>
+  <div id="catalogList"></div>
+  <div class="catalog-footer">
+    <span id="catalogMeta"></span>
+    <button type="button" id="catalogImportBtn">Обновить каталог</button>
+  </div>
+</dialog>
+<dialog id="catalogImport">
+  <button class="close" aria-label="Закрыть">×</button><h2>Обновить каталог</h2>
+  <p class="about-text">5ka.ru не отдаёт каталог серверу, поэтому сбор запускается в вашем браузере.</p>
+  <ol class="import-steps">
+    <li>Откройте <a href="https://5ka.ru/catalog/" target="_blank" rel="noopener noreferrer">5ka.ru/catalog</a> и выберите магазин.</li>
+    <li>Нажмите «Скопировать код сборщика», откройте консоль браузера (F12) и вставьте код.</li>
+    <li>Дождитесь сообщения «Готово» и нажмите «Проверить обновление».</li>
+  </ol>
+  <button type="button" class="primary" id="copyCollector">Скопировать код сборщика</button>
+  <button type="button" id="checkCatalog">Проверить обновление</button>
+  <p id="catalogImportStatus" class="catalog-status"></p>
 </dialog>
 <dialog id="copy"><button class="close" aria-label="Закрыть">×</button><h2>Скопируйте список</h2><textarea readonly></textarea></dialog>
 </body>

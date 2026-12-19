@@ -30,7 +30,7 @@ def check(browser):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.4.0" in page.evaluate("caches.keys()")
+    assert "shopping-1.5.0" in page.evaluate("caches.keys()")
 
     # Share a list directly from its home card.
     home_hash = find("#homeLists .list-open").get_attribute("data-open")
@@ -75,7 +75,7 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.4.0")
+    expect(find("#aboutVersion")).to_have_text("1.5.0")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
@@ -322,6 +322,100 @@ def check(browser):
     expect(find("#listDialog")).to_be_visible()
     find("#cancelList").tap()
     expect(find("#home")).to_be_visible()
+
+    # Catalog import via API (as the browser collector does), CORS and local images.
+    tiny_png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    image_data = "data:image/png;base64," + tiny_png
+    preflight = page.request.fetch(base + "api/catalog/import", method="OPTIONS", headers={
+        "Origin": "https://5ka.ru",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert preflight.status == 204
+    assert preflight.headers.get("access-control-allow-origin") == "https://5ka.ru"
+    first = page.request.post(base + "api/catalog/import", headers={"Origin": "https://5ka.ru"}, data={
+        "sync": "test-sync-01", "reset": True, "complete": False,
+        "products": [{"id": "cat-1", "name": "Молоко Тестовое 1 л", "category": "Молочные продукты", "image_data": image_data}],
+    })
+    assert first.ok and first.json()["staged"] == 1
+    final = page.request.post(base + "api/catalog/import", data={
+        "sync": "test-sync-01", "reset": False, "complete": True,
+        "products": [{"id": "cat-2", "name": "Хлеб Тестовый 400 г", "category": "Хлеб", "image_data": image_data}],
+    })
+    assert final.ok
+    catalog = page.request.get(base + "api/catalog").json()
+    assert catalog["total"] == 2 and sorted(catalog["categories"]) == ["Молочные продукты", "Хлеб"]
+    found = page.request.get(base + "api/catalog?q=молоко").json()
+    assert len(found["products"]) == 1 and found["products"][0]["name"] == "Молоко Тестовое 1 л"
+    image_path = found["products"][0]["image"]
+    assert image_path.startswith("/catalog-img/")
+    image_response = page.request.get(base + image_path.lstrip("/"))
+    assert image_response.status == 200 and "immutable" in image_response.headers.get("cache-control", "")
+
+    # Create a list and add products from the catalog dialog.
+    find("#newList").tap()
+    find("#listTitle").fill("Каталог")
+    find("#listForm .primary").tap()
+    page.wait_for_function("location.hash.startsWith('#/list/')")
+    expect(find("#catalogBtn")).to_be_visible()
+    find("#catalogBtn").tap()
+    expect(find("#catalogDialog")).to_be_visible()
+    expect(find("#catalogList .catalog-item")).to_have_count(2)
+    expect(find("#catalogList .catalog-item").filter(has_text="Молоко Тестовое").locator("img")).to_have_attribute("src", image_path)
+    find("#catalogSearch").fill("молоко")
+    expect(find("#catalogList .catalog-item")).to_have_count(1)
+    expect(find("#catalogList")).to_contain_text("Молоко Тестовое")
+    find("#catalogSearch").fill("")
+    expect(find("#catalogList .catalog-item")).to_have_count(2)
+    find("#catalogCats button").filter(has_text="Хлеб").tap()
+    expect(find("#catalogList .catalog-item")).to_have_count(1)
+    find("#catalogList .catalog-item").tap()
+    expect(find("#catalogNotice")).to_contain_text("Добавлено: Хлеб Тестовый")
+    find("#catalogCats button").filter(has_text="Молочные продукты").tap()
+    find("#catalogList .catalog-item").tap()
+    expect(find("#catalogNotice")).to_contain_text("Добавлено: Молоко Тестовое")
+    find("#catalogDialog .close").tap()
+    expect(find("#catalogDialog")).to_be_hidden()
+    milk_row = find(".row").filter(has_text="Молоко Тестовое")
+    expect(milk_row).to_contain_text("1 л")
+    expect(milk_row.locator("img.product-photo")).to_have_attribute("src", image_path)
+    bread_row = find(".row").filter(has_text="Хлеб Тестовый")
+    expect(bread_row).to_contain_text("400 г")
+    assert page.evaluate("document.documentElement.scrollWidth") == 360
+    find(".row").filter(has_text="Молоко Тестовое").locator(".name").tap()
+    expect(find("#edit")).to_be_visible()
+    find("#edit .close").tap()
+    page.wait_for_function("!queue.length")
+    milk = [i for i in page.request.get(base + "api/items").json()["lists"] if i["title"] == "Каталог"][0]["items"]
+    assert any(i["name"] == "Молоко Тестовое" and i["image"] == image_path for i in milk), milk
+
+    # Catalog import dialog copies the collector with the app origin baked in.
+    find("#catalogBtn").tap()
+    find("#catalogImportBtn").tap()
+    expect(find("#catalogImport")).to_be_visible()
+    expect(find("#catalogImportStatus")).to_contain_text("В каталоге 2 товаров")
+    find("#copyCollector").tap()
+    expect(find("#catalogImportStatus")).to_contain_text("Код сборщика скопирован")
+    collector = page.evaluate("navigator.clipboard.readText()")
+    assert base.rstrip("/") in collector and "__APP_ORIGIN__" not in collector
+    find("#checkCatalog").tap()
+    expect(find("#catalogImportStatus")).to_contain_text("В каталоге 2 товаров")
+    find("#catalogImport .close").tap()
+
+    # Photos remain in completed and repeated lists and work offline.
+    find("#menu").tap()
+    find("#finishBtn").tap()
+    find("#confirmFinish").tap()
+    expect(find("#doneBar")).to_be_visible()
+    expect(find(".trip-item").filter(has_text="Молоко Тестовое").locator("img.product-photo")).to_have_attribute("src", image_path)
+    find("#repeatTrip").tap()
+    page.wait_for_function("location.hash.startsWith('#/list/')")
+    expect(find(".row").filter(has_text="Молоко Тестовое").locator("img.product-photo")).to_have_attribute("src", image_path)
+    page.wait_for_function("!queue.length")
+    phone.set_offline(True)
+    page.reload()
+    expect(find(".row").filter(has_text="Молоко Тестовое").locator("img.product-photo")).to_be_visible()
+    phone.set_offline(False)
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     assert not errors, errors
 
