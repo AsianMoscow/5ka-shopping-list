@@ -792,6 +792,19 @@ window.addEventListener('hashchange',()=>{
   applyRoute()
 })
 
+for (const strip of [$('chips'), $('stores')]){
+  strip.addEventListener('wheel', event=>{
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+    const max = strip.scrollWidth - strip.clientWidth
+    if (max <= 0) return
+    const step = event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+    const next = Math.max(0, Math.min(max, strip.scrollLeft + step))
+    if (next !== strip.scrollLeft){
+      event.preventDefault()
+      strip.scrollLeft = next
+    }
+  },{passive:false})
+}
 $('aboutVersion').textContent = self.APP_VERSION
 renderPlaces()
 applyRoute()

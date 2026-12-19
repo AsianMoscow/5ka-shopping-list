@@ -1,1 +1,1 @@
-self.APP_VERSION = '1.5.3'
+self.APP_VERSION = '1.5.4'

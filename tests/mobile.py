@@ -30,7 +30,7 @@ def check(browser):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.5.3" in page.evaluate("caches.keys()")
+    assert "shopping-1.5.4" in page.evaluate("caches.keys()")
 
     # Share a list directly from its home card.
     home_hash = find("#homeLists .list-open").get_attribute("data-open")
@@ -48,6 +48,10 @@ def check(browser):
     expect(find("#listStatus")).to_have_text("Планирование")
     expect(find(".row")).to_have_count(10)
     expect(find("header #copyLink")).to_be_visible()
+    find("#chips").dispatch_event("wheel", {"deltaY": 120, "deltaX": 0})
+    find("#stores").dispatch_event("wheel", {"deltaY": 120, "deltaX": 0})
+    page.wait_for_function("document.getElementById('chips').scrollLeft > 0")
+    page.wait_for_function("document.getElementById('stores').scrollLeft > 0")
     expect(find('[data-store="10"]')).to_contain_text("Прочее")
     expect(find('[data-store="11"]')).to_contain_text("Ozon")
     expect(find('[data-store="12"]')).to_contain_text("Wildberries")
@@ -75,7 +79,7 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.5.3")
+    expect(find("#aboutVersion")).to_have_text("1.5.4")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
