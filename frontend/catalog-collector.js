@@ -10,18 +10,65 @@
       return fail('Откройте https://5ka.ru/catalog/ в браузере и запустите код там.')
     }
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
-    const API_BASES = ['https://5d.5ka.ru/api', location.origin + '/api']
-    const apiGet = async path => {
-      for (const base of API_BASES) {
-        try {
-          const response = await fetch(base + path, {credentials: 'include', headers: {Accept: 'application/json'}})
-          if (!response.ok) continue
-          const text = await response.text()
-          if (!text.trim().startsWith('{') && !text.trim().startsWith('[')) continue
-          return JSON.parse(text)
-        } catch (e) {}
+    const findDeviceId = () => {
+      for (const storage of [localStorage, sessionStorage]) {
+        for (let i = 0; i < storage.length; i++) {
+          const key = storage.key(i)
+          if (/device/i.test(key)) {
+            const value = (storage.getItem(key) || '').trim().replace(/^"|"$/g, '')
+            if (value.length >= 6) return value
+          }
+        }
       }
-      throw new Error('API каталога 5ka недоступен. Убедитесь, что страница 5ka.ru открыта и магазин выбран.')
+      const match = document.cookie.match(/device[_-]?id=([^;]+)/i)
+      if (match) return decodeURIComponent(match[1])
+      return 'web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2))
+    }
+    const headers = {
+      Accept: 'application/json, text/plain, */*',
+      'X-Platform': 'web',
+      'X-App-Version': '8.45.0',
+      'X-Device-Id': findDeviceId(),
+      'X-Can-Receive-Push': 'true',
+      format: 'json',
+    }
+    const API_BASES = ['https://5d.5ka.ru/api', location.origin + '/api']
+    let activeBase = ''
+    const parseJson = async (base, path) => {
+      const response = await fetch(base + path, {credentials: 'include', headers})
+      if (!response.ok) {
+        const error = new Error('HTTP ' + response.status)
+        error.status = response.status
+        throw error
+      }
+      const text = await response.text()
+      if (!text.trim().startsWith('{') && !text.trim().startsWith('[')) throw new Error('Ответ не JSON')
+      return JSON.parse(text)
+    }
+    const apiGet = async path => {
+      const bases = activeBase ? [activeBase] : API_BASES
+      let lastError = null
+      for (const base of bases) {
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const data = await parseJson(base, path)
+            activeBase = base
+            return data
+          } catch (error) {
+            lastError = error
+            const status = error && error.status
+            if (status === 404) break
+            if (attempt < 3) {
+              const pause = status === 403 || status === 429 ? 2000 * attempt : 1200 * attempt
+              await sleep(pause)
+            }
+          }
+        }
+        if (activeBase) break
+      }
+      const status = lastError && lastError.status
+      const hint = status === 403 ? ' (403: сессия или лимит запросов; попробуйте обновить страницу 5ka.ru и запустить снова)' : ''
+      throw new Error((lastError && lastError.message ? lastError.message : 'API недоступен') + hint)
     }
     const findStore = () => {
       const chunks = [location.href, document.cookie]
@@ -100,28 +147,36 @@
     if (!categories.length) return fail('Категории не найдены.')
     log('Категорий:', categories.length)
     const products = new Map()
+    let skipped = 0
     for (let c = 0; c < categories.length; c++) {
       const category = categories[c]
       let offset = 0
-      while (offset < 10000) {
-        const payload = await apiGet(`/catalog/v2/stores/${encodeURIComponent(store)}/categories/${encodeURIComponent(category.id)}/products?mode=store&include_restrict=true&limit=100&offset=${offset}`)
-        const items = listFrom(payload)
-        for (const raw of items) {
-          const id = raw && (raw.id ?? raw.plu ?? raw.code)
-          const name = raw && raw.name
-          if (id == null || !name) continue
-          const key = String(id)
-          if (!products.has(key)) products.set(key, {id: key, name: String(name).trim(), category: category.name, url: imageUrl(raw)})
+      try {
+        while (offset < 10000) {
+          const payload = await apiGet(`/catalog/v2/stores/${encodeURIComponent(store)}/categories/${encodeURIComponent(category.id)}/products?mode=store&include_restrict=true&limit=100&offset=${offset}`)
+          const items = listFrom(payload)
+          for (const raw of items) {
+            const id = raw && (raw.id ?? raw.plu ?? raw.code)
+            const name = raw && raw.name
+            if (id == null || !name) continue
+            const key = String(id)
+            if (!products.has(key)) products.set(key, {id: key, name: String(name).trim(), category: category.name, url: imageUrl(raw)})
+          }
+          offset += 100
+          if (items.length < 100) break
+          await sleep(180)
         }
-        offset += 100
-        if (items.length < 100) break
-        await sleep(120)
+      } catch (error) {
+        skipped++
+        log(`Категория «${category.name}» пропущена: ${error.message}`)
+        await sleep(1500)
       }
       if (c % 5 === 0 || c === categories.length - 1) log(`Категории: ${c + 1} из ${categories.length}, товаров: ${products.size}`)
-      await sleep(120)
+      await sleep(150)
     }
     const all = [...products.values()]
-    if (!all.length) return fail('Товары не найдены.')
+    if (!all.length) return fail('Товары не найдены. Обновите страницу 5ka.ru и попробуйте снова.')
+    if (skipped) log('Пропущено категорий:', skipped)
     const sync = Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
     const batchSize = 20
     for (let start = 0; start < all.length; start += batchSize) {
@@ -142,12 +197,23 @@
         }
         batch.push({id: product.id, name: product.name, category: product.category, image_data})
       }
-      const response = await fetch(APP + '/api/catalog/import', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({sync, reset: start === 0, complete: start + batchSize >= all.length, products: batch}),
-      })
-      if (!response.ok) throw new Error('Сервер не принял партию товаров: ' + response.status)
+      let sent = false
+      let lastError = null
+      for (let attempt = 1; attempt <= 3 && !sent; attempt++) {
+        try {
+          const response = await fetch(APP + '/api/catalog/import', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({sync, reset: start === 0, complete: start + batchSize >= all.length, products: batch}),
+          })
+          if (!response.ok) throw new Error('HTTP ' + response.status)
+          sent = true
+        } catch (error) {
+          lastError = error
+          if (attempt < 3) await sleep(1500 * attempt)
+        }
+      }
+      if (!sent) throw new Error('Сервер не принял партию товаров: ' + (lastError && lastError.message ? lastError.message : 'ошибка'))
       log(`Загружено: ${Math.min(start + batchSize, all.length)} из ${all.length}`)
     }
     log('Готово! Товаров загружено:', all.length)

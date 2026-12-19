@@ -30,7 +30,7 @@ def check(browser):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.5.0" in page.evaluate("caches.keys()")
+    assert "shopping-1.5.1" in page.evaluate("caches.keys()")
 
     # Share a list directly from its home card.
     home_hash = find("#homeLists .list-open").get_attribute("data-open")
@@ -75,7 +75,7 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.5.0")
+    expect(find("#aboutVersion")).to_have_text("1.5.1")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
