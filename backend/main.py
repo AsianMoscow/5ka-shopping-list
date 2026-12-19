@@ -138,6 +138,12 @@ with database() as db:
         for key, old_badge, new_badge in [(3, "🛍️", "pyaterochka"), (9, "💊", "pharmacy")]:
             db.execute("UPDATE stores SET badge=? WHERE id=? AND badge=?", (new_badge, key, old_badge))
         db.execute("PRAGMA user_version=9")
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version in (9, 10):
+        if db.execute("SELECT 1 FROM stores WHERE id=13").fetchone() is None:
+            position = db.execute("SELECT COALESCE(MAX(position),0) FROM stores").fetchone()[0]
+            db.execute("INSERT INTO stores VALUES(?,?,?,?)", (13, "Рубль", "ruble", position + 1))
+        db.execute("PRAGMA user_version=11")
 
 
 class Item(BaseModel):
