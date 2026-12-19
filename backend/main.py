@@ -1,9 +1,5 @@
-import base64
-import binascii
-import hashlib
 import json
 import os
-import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -12,17 +8,13 @@ from typing import List, Literal
 from uuid import uuid4
 from secrets import token_hex
 
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("LIST_DB", ROOT / "data/list.sqlite"))
 DB.parent.mkdir(parents=True, exist_ok=True)
-CATALOG_DIR = DB.parent / "catalog"
-CATALOG_DIR.mkdir(parents=True, exist_ok=True)
-CATALOG_FILE = re.compile(r"^[a-f0-9]{24}\.(jpg|png|webp)$")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 UNASSIGNED = {"id": 0, "name": "Без магазина", "badge": "🛒"}
 HASH = r"^[a-z0-9]{8,32}$"
@@ -146,12 +138,6 @@ with database() as db:
         for key, old_badge, new_badge in [(3, "🛍️", "pyaterochka"), (9, "💊", "pharmacy")]:
             db.execute("UPDATE stores SET badge=? WHERE id=? AND badge=?", (new_badge, key, old_badge))
         db.execute("PRAGMA user_version=9")
-    if db.execute("PRAGMA user_version").fetchone()[0] == 9:
-        db.execute("ALTER TABLE items ADD COLUMN image TEXT NOT NULL DEFAULT ''")
-        for table in ("catalog", "catalog_import"):
-            db.execute(f"""CREATE TABLE {table}(id TEXT PRIMARY KEY, name TEXT NOT NULL,
-                        category TEXT NOT NULL, image TEXT NOT NULL, updated_at TEXT NOT NULL)""")
-        db.execute("PRAGMA user_version=10")
 
 
 class Item(BaseModel):
@@ -163,7 +149,6 @@ class Item(BaseModel):
     category: int = Field(ge=0, le=10)
     bought: bool
     store: int = Field(default=0, ge=0, le=2**53-1)
-    image: str = Field(default="", max_length=120)
 
 
 class Change(BaseModel):
@@ -175,7 +160,7 @@ class Change(BaseModel):
 
 def list_rows(db, row):
     items = [dict(r) for r in db.execute(
-        "SELECT id,name,qty,unit,category,bought,store,image FROM items WHERE list=? ORDER BY rowid", (row["hash"],))]
+        "SELECT id,name,qty,unit,category,bought,store FROM items WHERE list=? ORDER BY rowid", (row["hash"],))]
     notes = {str(r["store"]): r["text"] for r in db.execute(
         "SELECT store,text FROM notes WHERE list=? ORDER BY store", (row["hash"],))}
     return {**dict(row), "places": json.loads(row["places"]) if row["places"] else None, "items": items, "notes": notes}
@@ -212,11 +197,8 @@ def apply(change: Change, response: Response):
                     if item.store not in valid:
                         data["store"] = 0
                     if change.action in ("add", "restore"):
-                        if change.action == "restore" and "image" not in item.model_fields_set:
-                            existing = db.execute("SELECT image FROM items WHERE id=? AND list=?", (item.id, change.list)).fetchone()
-                            data["image"] = existing["image"] if existing else ""
-                        db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store,list,image)
-                                      VALUES(:id,:name,:qty,:unit,:category,:bought,:store,:list,:image)""", data)
+                        db.execute("""INSERT OR IGNORE INTO items(id,name,qty,unit,category,bought,store,list)
+                                      VALUES(:id,:name,:qty,:unit,:category,:bought,:store,:list)""", data)
                         if change.action == "add":
                             db.execute("""INSERT INTO frequent VALUES(:name,1)
                                           ON CONFLICT(name) DO UPDATE SET hits=hits+1""", data)
@@ -227,14 +209,11 @@ def apply(change: Change, response: Response):
                     elif change.action == "quantity":
                         db.execute("UPDATE items SET qty=:qty WHERE id=:id AND list=:list", data)
                     else:
-                        # Older offline clients omit store or image. Preserve current values.
+                        # Older offline clients omit store. Preserve the current value.
                         if "store" not in item.model_fields_set:
                             data["store"] = None
-                        if "image" not in item.model_fields_set:
-                            data["image"] = None
                         db.execute("""UPDATE items SET name=:name,qty=:qty,unit=:unit,
-                                      category=:category,store=COALESCE(:store,store),
-                                      image=COALESCE(:image,image)
+                                      category=:category,store=COALESCE(:store,store)
                                       WHERE id=:id AND list=:list""", data)
         return snapshot(db)
 
@@ -343,120 +322,10 @@ def update_note(change: NoteChange, response: Response):
         return snapshot(db)
 
 
-def save_catalog_image(data):
-    match = re.match(r"^data:image/(jpeg|png|webp);base64,(.+)$", data or "", re.S)
-    if not match:
-        return ""
-    try:
-        raw = base64.b64decode(match.group(2), validate=True)
-    except (binascii.Error, ValueError):
-        return ""
-    if not raw or len(raw) > 300_000:
-        return ""
-    is_jpeg = raw.startswith(b"\xff\xd8")
-    is_png = raw.startswith(b"\x89PNG\r\n\x1a\n")
-    is_webp = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
-    if not (is_jpeg or is_png or is_webp):
-        return ""
-    ext = "jpg" if is_jpeg else "png" if is_png else "webp"
-    name = hashlib.sha256(raw).hexdigest()[:24] + "." + ext
-    path = CATALOG_DIR / name
-    if not path.exists():
-        path.write_bytes(raw)
-    return "/catalog-img/" + name
-
-
-class CatalogImportItem(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-    id: str = Field(min_length=1, max_length=80)
-    name: str = Field(min_length=1, max_length=160)
-    category: str = Field(default="Прочее", max_length=80)
-    image_data: str = Field(default="", max_length=450_000)
-
-
-class CatalogImport(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
-    sync: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    reset: bool = False
-    complete: bool = False
-    products: List[CatalogImportItem] = Field(default_factory=list, max_length=60)
-
-
-@app.post("/api/catalog/import")
-def catalog_import(batch: CatalogImport, response: Response):
-    response.headers["Cache-Control"] = "no-store"
-    stamp = now()
-    with database() as db:
-        if batch.reset:
-            db.execute("DELETE FROM catalog_import")
-        for product in batch.products:
-            image = save_catalog_image(product.image_data)
-            db.execute("""INSERT INTO catalog_import(id,name,category,image,updated_at)
-                          VALUES(?,?,?,?,?)
-                          ON CONFLICT(id) DO UPDATE SET name=excluded.name,
-                          category=excluded.category,
-                          image=CASE WHEN excluded.image!='' THEN excluded.image ELSE catalog_import.image END,
-                          updated_at=excluded.updated_at""",
-                       (product.id, product.name, product.category or "Прочее", image, stamp))
-        if batch.complete:
-            db.execute("DELETE FROM catalog")
-            db.execute("INSERT INTO catalog SELECT * FROM catalog_import")
-            db.execute("DELETE FROM catalog_import")
-        staged = db.execute("SELECT COUNT(*) FROM catalog_import").fetchone()[0]
-    return {"ok": True, "products": len(batch.products), "staged": staged}
-
-
-@app.get("/api/catalog")
-def catalog_list(response: Response, q: str = "", category: str = ""):
-    response.headers["Cache-Control"] = "no-store"
-    query = q.strip()[:80].casefold()
-    selected = category.strip()[:80]
-    with database() as db:
-        total = db.execute("SELECT COUNT(*) FROM catalog").fetchone()[0]
-        updated = db.execute("SELECT MAX(updated_at) FROM catalog").fetchone()[0]
-        categories = [r[0] for r in db.execute(
-            "SELECT DISTINCT category FROM catalog ORDER BY category COLLATE NOCASE")]
-        rows = [dict(r) for r in db.execute(
-            "SELECT id,name,category,image FROM catalog ORDER BY name COLLATE NOCASE")]
-    if query:
-        rows = [row for row in rows if query in row["name"].casefold()]
-    if selected:
-        rows = [row for row in rows if row["category"] == selected]
-    return {"products": rows[:120], "categories": categories, "total": total, "updated_at": updated}
-
-
-@app.get("/catalog-img/{filename}")
-def catalog_image(filename: str):
-    if not CATALOG_FILE.match(filename):
-        raise HTTPException(status_code=404)
-    path = CATALOG_DIR / filename
-    if not path.is_file():
-        raise HTTPException(status_code=404)
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
-
-
-@app.middleware("http")
-async def catalog_cors(request: Request, call_next):
-    origin = request.headers.get("origin")
-    if request.url.path == "/api/catalog/import" and origin in {"https://5ka.ru", "https://www.5ka.ru"}:
-        if request.method == "OPTIONS":
-            return Response(status_code=204, headers={
-                "Access-Control-Allow-Origin": origin,
-                "Access-Control-Allow-Methods": "POST, OPTIONS",
-                "Access-Control-Allow-Headers": "Content-Type",
-                "Access-Control-Max-Age": "600",
-            })
-        response = await call_next(request)
-        response.headers["Access-Control-Allow-Origin"] = origin
-        response.headers["Vary"] = "Origin"
-        return response
-    return await call_next(request)
-
-
 @app.middleware("http")
 async def no_browser_cache(request: Request, call_next):
     response = await call_next(request)
-    if not request.url.path.startswith("/api/") and not request.url.path.startswith("/catalog-img/"):
+    if not request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
 

@@ -53,7 +53,6 @@ const initialPlaces = ['Строительный магазин','Рынок','�
   .concat({name:'Прочее',id:10,badge:'📦'},{name:'Ozon',id:11,badge:'ozon'},{name:'Wildberries',id:12,badge:'wildberries'})
 const logoBadges = {kb:'/kb.svg',magnit:'/magnit.svg',magnitcos:'/magnit-cosmetics.svg',wildberries:'/wildberries.svg',ozon:'/ozon.svg',pyaterochka:'/pyaterochka.svg',pharmacy:'/pharmacy.svg'}
 const badgeHtml = badge => logoBadges[badge] ? `<img class="brand-mark" src="${logoBadges[badge]}" alt="">` : safe(badge)
-const itemVisual = item => item.image && item.image.startsWith('/catalog-img/') ? `<img class="product-photo" src="${safe(item.image)}" alt="">` : food(productIcon(item.name,item.category))
 const unassigned = {name:'Без магазина',id:0,badge:'🛒'}
 let selectedStore = 0
 let editingPlace
@@ -264,7 +263,7 @@ function row(item, shopping){
   const name = safe(item.name)
   return `<div class="row ${item.bought?'done':''}" data-id="${safe(item.id)}">
     <button class="check" aria-label="${item.bought?'Вернуть':'Куплено'}: ${name}" aria-pressed="${!!item.bought}"><span class="circle">${item.bought?icon('tick'):''}</span></button>
-    <button class="name" title="${shopping?'Отметить':'Изменить товар'}">${itemVisual(item)}<span>${name}</span></button>
+    <button class="name" title="${shopping?'Отметить':'Изменить товар'}">${food(productIcon(item.name,item.category))}<span>${name}</span></button>
     <div class="step">
       <button data-step="-1" aria-label="Уменьшить: ${name}">${icon('minus')}</button>
       <button class="amount" title="Изменить количество">${amount(item)}</button>
@@ -352,7 +351,7 @@ function render(){
         ${note?`<p class="note">${safe(note)}</p>`:''}
         ${group.map(item=>`<div class="trip-item">
           <span class="trip-mark ${item.bought?'done':''}" aria-label="${item.bought?'Куплено':'Не куплено'}">${item.bought?icon('tick'):''}</span>
-          <span class="trip-name">${itemVisual(item)} ${safe(item.name)}</span>
+          <span class="trip-name">${food(productIcon(item.name,item.category))} ${safe(item.name)}</span>
           <span class="trip-amount">${amount(item)}</span>
         </div>`).join('')}
       </section>`
@@ -575,139 +574,6 @@ $('grid').onclick = e => {
   hint()
   $('picker').close()
   $('entry').focus()
-}
-
-
-let catalogCategory = '', catalogTimer, catalogData
-const parseCatalogName = name => {
-  const match = name.trim().match(/^(.+?)\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(шт|кг|г|л|мл|уп|связка)\.?$/i)
-  const qty = match && Number(match[2].replace(',','.'))
-  if (!qty || qty>99999 || !match[1].trim()) return {name:name.trim(),qty:1,unit:'шт'}
-  return {name:match[1].trim(),qty,unit:match[3].toLowerCase()}
-}
-async function fetchCatalog(query='', category=''){
-  const params = new URLSearchParams()
-  if (query) params.set('q',query)
-  if (category) params.set('category',category)
-  const suffix = params.toString() ? '?'+params : ''
-  const response = await fetch('/api/catalog'+suffix,{cache:'no-store',signal:AbortSignal.timeout(8000)})
-  if (!response.ok) throw Error(response.status)
-  return response.json()
-}
-function renderCatalogCats(cats){
-  $('catalogCats').innerHTML = ['',...cats].map(cat=>`<button type="button" data-cat="${safe(cat)}" aria-pressed="${cat===catalogCategory}">${cat?safe(cat):'Все'}</button>`).join('')
-}
-function renderCatalogProducts(products){
-  if (!products.length){
-    $('catalogList').innerHTML = catalogData?.total ?
-      '<div class="catalog-empty">Ничего не найдено</div>' :
-      '<div class="catalog-empty"><b>Каталог пока пуст</b><br>Нажмите «Обновить каталог», чтобы загрузить товары из 5ka.ru.</div>'
-    return
-  }
-  $('catalogList').innerHTML = products.map(product=>{
-    const picture = product.image && product.image.startsWith('/catalog-img/') ?
-      `<img src="${safe(product.image)}" alt="" loading="lazy">` :
-      `<span class="catalog-fallback">${food(productIcon(product.name))}</span>`
-    return `<button type="button" class="catalog-item" data-product="${safe(product.id)}">${picture}<span><b>${safe(product.name)}</b><small>${safe(product.category||'')}</small></span>${icon('plus')}</button>`
-  }).join('')
-}
-async function loadCatalog(){
-  const query = $('catalogSearch').value.trim()
-  try {
-    const data = await fetchCatalog(query,catalogCategory)
-    if (catalogCategory && !data.categories.includes(catalogCategory)){
-      catalogCategory = ''
-      return loadCatalog()
-    }
-    catalogData = data
-    renderCatalogCats(data.categories)
-    renderCatalogProducts(data.products)
-    $('catalogMeta').textContent = data.total ? `${data.total} товаров${data.updated_at?` · обновлён ${localTime(data.updated_at)}`:''}` : 'Каталог пока пуст'
-    if (!data.total) $('catalogNotice').textContent = ''
-  } catch {
-    catalogData = null
-    $('catalogList').innerHTML = '<div class="catalog-empty">Каталог недоступен без связи с сервером.</div>'
-    $('catalogMeta').textContent = ''
-  }
-}
-function addCatalogProduct(product){
-  const c = activeCurrent()
-  if (!c) return
-  const data = parseCatalogName(product.name)
-  const image = product.image && product.image.startsWith('/catalog-img/') ? product.image : ''
-  const existing = c.items.find(i=>!i.bought && (i.store??0)===selectedStore && i.unit===data.unit && i.name.toLowerCase()===data.name.toLowerCase())
-  folded.delete(selectedStore)
-  let notice
-  if (existing){
-    const qty = Math.min(99999,+(existing.qty+data.qty).toFixed(2))
-    change('edit',[{...existing,qty,image:existing.image||image}])
-    notice = `Количество обновлено: ${data.name}`
-  } else {
-    const item = {...data,category:classify(product.name),store:selectedStore,bought:0,id:uid(),image}
-    change('add',[item])
-    notice = `Добавлено: ${item.name}`
-  }
-  $('catalogNotice').textContent = notice
-  setTimeout(()=>{ if ($('catalogNotice').textContent===notice) $('catalogNotice').textContent = '' },2500)
-}
-async function refreshCatalogStatus(){
-  try {
-    const data = await fetchCatalog()
-    $('catalogImportStatus').textContent = data.total ?
-      `В каталоге ${data.total} товаров${data.updated_at?` · обновлён ${localTime(data.updated_at)}`:''}` :
-      'Каталог пока пуст'
-    return data
-  } catch {
-    $('catalogImportStatus').textContent = 'Нет связи с сервером'
-  }
-}
-$('catalogBtn').onclick = ()=>{
-  if (!activeCurrent()) return
-  catalogCategory = ''
-  $('catalogSearch').value = ''
-  $('catalogNotice').textContent = ''
-  $('catalogDialog').showModal()
-  loadCatalog()
-}
-$('catalogSearch').oninput = ()=>{
-  clearTimeout(catalogTimer)
-  catalogTimer = setTimeout(loadCatalog,250)
-}
-$('catalogCats').onclick = e=>{
-  const btn = e.target.closest('button')
-  if (!btn) return
-  catalogCategory = btn.dataset.cat
-  loadCatalog()
-}
-$('catalogList').onclick = e=>{
-  const btn = e.target.closest('[data-product]')
-  if (!btn || !catalogData) return
-  const product = catalogData.products.find(p=>p.id===btn.dataset.product)
-  if (product) addCatalogProduct(product)
-}
-$('catalogImportBtn').onclick = ()=>{
-  $('catalogDialog').close()
-  $('catalogImport').showModal()
-  refreshCatalogStatus()
-}
-$('checkCatalog').onclick = refreshCatalogStatus
-$('copyCollector').onclick = async ()=>{
-  try {
-    const code = (await (await fetch('/catalog-collector.js',{cache:'no-store'})).text())
-      .replaceAll('__APP_ORIGIN__',location.origin)
-    try {
-      await navigator.clipboard.writeText(code)
-      $('catalogImportStatus').textContent = 'Код сборщика скопирован. Вставьте его в консоль на странице 5ka.ru.'
-    } catch {
-      $('copy').querySelector('h2').textContent = 'Скопируйте код сборщика'
-      const field = $('copy').querySelector('textarea')
-      field.value = code
-      $('copy').showModal()
-      field.select()
-    }
-  } catch {
-    $('catalogImportStatus').textContent = 'Не удалось загрузить код сборщика'
-  }
 }
 
 function setStatus(status){

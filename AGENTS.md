@@ -58,7 +58,6 @@ curl -fsS https://5ka.big-black.store/api/items
 - `frontend/version.js` — единый источник версии приложения.
 - `frontend/sw.js` — service worker, список кэшируемых файлов и версия кэша `shopping-<версия>`.
 - `frontend/manifest.webmanifest`, иконки, `bag.svg`, `food/`, `manrope.woff2` — PWA и локальные ассеты.
-- `frontend/catalog-collector.js` — скрипт браузерного сбора каталога 5ka.ru (подставляет origin при копировании из приложения).
 - `deploy/5ka.service` — исходник systemd-службы.
 - `deploy/Caddyfile` — блок сайта для обратного прокси Caddy.
 - `tests/mobile.py` — мобильный сценарий Playwright.
@@ -85,7 +84,6 @@ curl -fsS https://5ka.big-black.store/api/items
 - Ответы API отдаются с `Cache-Control: no-store`.
 - Схему SQLite меняй через миграции с `PRAGMA user_version`, не удаляя существующую базу пользователей.
 - Production-база: `/var/lib/shopping/list.sqlite`. Не удаляй и не очищай её без явной просьбы владельца.
-- Каталог хранится в таблицах `catalog`/`catalog_import` и файлах в каталоге `catalog/` рядом с базой; не коммить эти файлы. Импорт каталога идёт только через браузерный сборщик, без обхода антибота 5ka.ru.
 - Валидацию входных данных в Pydantic сохраняй; лимиты полей не ослабляй без причины.
 
 ### Тесты и документация

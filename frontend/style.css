@@ -224,33 +224,3 @@ body.home .quick,body.home .tools,body.home #list,body.home #doneBar,body.home #
  .hero>h1,.hero>#progress,.hero>#track{max-width:72%}
  .card.trip-group{padding:8px 14px 6px}
 }
-
-/* Catalog */
-#catalogBtn{width:40px;color:#4f7863}
-#catalogBtn svg{width:21px}
-#catalogDialog{width:min(540px,94vw)}
-#catalogDialog h2{padding-right:30px}
-#catalogSearch{margin:0 0 10px}
-#catalogCats{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 8px}
-#catalogCats button{flex:none;width:auto;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:20px;background:white;font-size:13px;font-weight:750}
-#catalogCats button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
-#catalogNotice{min-height:20px;margin:0 0 2px;font-size:13px;color:#176b45;font-weight:700}
-#catalogList{display:flex;flex-direction:column;gap:6px;max-height:46dvh;overflow:auto;padding:2px}
-.catalog-item{justify-content:flex-start;gap:11px;width:100%;min-height:58px;padding:7px 9px;border:1px solid var(--line);border-radius:15px;background:white;text-align:left}
-.catalog-item>img,.catalog-fallback{width:44px;height:44px;border-radius:11px;flex:none;object-fit:contain;background:#f4f6f1;display:grid;place-items:center}
-.catalog-fallback img{width:26px;height:26px}
-.catalog-item>span{min-width:0;flex:1}
-.catalog-item b{display:block;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
-.catalog-item small{display:block;font-size:12px;color:#657668;font-weight:600;margin-top:2px}
-.catalog-empty{padding:24px 4px;text-align:center;color:#657668;line-height:1.45}
-.catalog-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #eef0eb}
-#catalogMeta{font-size:12px;color:#657668}
-#catalogDialog #catalogImportBtn{width:auto;min-height:40px;padding:0 12px;border-radius:12px;background:#e8f5e9;color:#145c39;font-size:13px;font-weight:800}
-.import-steps{margin:0 0 16px;padding-left:20px;color:#4a6254;font-size:14px;line-height:1.5}
-.import-steps li{margin-bottom:8px}
-.import-steps a{color:#14734a;font-weight:700}
-#catalogImport .primary{margin-bottom:8px}
-#catalogImportStatus{min-height:20px;margin:10px 0 0;font-size:13px;color:#3c6049;overflow-wrap:anywhere;line-height:1.4}
-img.product-photo{border-radius:7px;object-fit:cover;background:#f1f4ee}
-.row .name img.product-photo{width:28px;height:28px}
-.trip-name img.product-photo{width:22px;height:22px}
