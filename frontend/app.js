@@ -597,12 +597,16 @@ $('mode').onclick = () => {
   $('mode').scrollIntoView({block:'nearest'})
 }
 
+const defaultListName = ()=>{
+  const now = new Date(), pad = value => String(value).padStart(2,'0')
+  return `Покупки от ${pad(now.getDate())}.${pad(now.getMonth()+1)}.${now.getFullYear()}`
+}
 function openListDialog(mode){
   const c = current()
   if (mode==='rename' && !c) return
   listDialogMode = mode
   $('listDialogTitle').textContent = mode==='rename'?'Переименовать список':'Новый список'
-  $('listTitle').value = mode==='rename' ? c.title : ''
+  $('listTitle').value = mode==='rename' ? c.title : defaultListName()
   $('listTitle').setCustomValidity('')
   $('listDialog').showModal()
   $('listTitle').focus()
