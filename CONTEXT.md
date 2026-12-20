@@ -11,20 +11,20 @@ _Обновлено: 2026-12-20_
 ## Текущее состояние
 
 - Production работает: <https://5ka.big-black.store> (HTTPS Let's Encrypt, редирект с HTTP через Caddy).
-- Служба `5ka` слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite`. Код работает со схемой v11; миграция добавляет место «Рубль» (ID 13) как с v9, так и с v10. В production после отката каталога остались неиспользуемые таблицы `catalog`/`catalog_import` и колонка `items.image`. Схема v9: таблица `lists`, товары и записки привязаны к hash списка; `trips` перенесены в завершённые списки; места `stores` общие, записки `notes(list, store)`. В v8 стандартные значки мест 5–7 заменены на логотипы (`magnit`, `magnitcos`, `kb`), добавлено место Wildberries (ID 12, `wildberries`); в v9 значки мест 3 и 9 заменены на `pyaterochka` и `pharmacy`; в v11 добавлено место «Рубль» (ID 13, `ruble`). Пользовательские значки не перезаписываются.
+- Служба `5ka` слушает `127.0.0.1:8000`, база `/var/lib/shopping/list.sqlite`. Код работает со схемой v12; v12 добавляет таблицу push-подписок `push_subscriptions`. В production после отката каталога остались неиспользуемые таблицы `catalog`/`catalog_import` и колонка `items.image`. Схема v9: таблица `lists`, товары и записки привязаны к hash списка; `trips` перенесены в завершённые списки; места `stores` общие, записки `notes(list, store)`. В v8 стандартные значки мест 5–7 заменены на логотипы (`magnit`, `magnitcos`, `kb`), добавлено место Wildberries (ID 12, `wildberries`); в v9 значки мест 3 и 9 заменены на `pyaterochka` и `pharmacy`; в v11 добавлено место «Рубль» (ID 13, `ruble`); v12 хранит endpoint, ключи, привязку к списку и время создания подписки. Пользовательские значки не перезаписываются.
 - Репозиторий публичный, ветка `main`, remote `origin` — <https://github.com/AsianMoscow/5ka-shopping-list>.
 - Мобильный тест `tests/mobile.py` проходит.
 
 ## Архитектура
 
 - `frontend/` — vanilla HTML/CSS/JS без сборщика; шрифт Manrope, Twemoji, иллюстрации и SVG-логотипы и значки мест (`ozon.svg`, `kb.svg`, `magnit.svg`, `magnit-cosmetics.svg`, `wildberries.svg`, `pyaterochka.svg`, `pharmacy.svg`, `ruble.png`) локальные. Логотипы подключаются через `logoBadges`/`badgeHtml` в `app.js`.
-- `frontend/version.js` — единый источник версии приложения (сейчас `1.6.2`) и даты релиза `APP_RELEASE_AT`, показываются в «О приложении»; `frontend/sw.js` — кэш `shopping-<версия>` (`shopping-1.6.2`), network-first с офлайн-фолбэком. При каждом изменении приложения повышать версию и записывать в `CHANGELOG.md`. Статика отдаётся с `Cache-Control: no-store`.
+- `frontend/version.js` — единый источник версии приложения (сейчас `1.7.0`) и даты релиза `APP_RELEASE_AT`, показываются в «О приложении»; `frontend/sw.js` — кэш `shopping-<версия>` (`shopping-1.7.0`), network-first с офлайн-фолбэком, обработчики `push`/`notificationclick` для Web Push. При каждом изменении приложения повышать версию и записывать в `CHANGELOG.md`. Статика отдаётся с `Cache-Control: no-store`.
 - Главная `#/lists` показывает все списки со статусами, созданием и карточками (`#homeLists`); у каждой карточки кнопки «Открыть» и «Скопировать ссылку». При входе без hash открывается главная; ссылка `#/list/<hash>` сразу открывает список. Надпись «Мои покупки» в шапке — ссылка `.brand` на главную. После удаления списка открывается главная. Если списков нет, главная показывает предложение создать первый. Кнопка копирования ссылки в списке — иконка `#copyLink` в шапке.
 - Статусы: `planning` (редактирование), `shopping` («Иду в магазин», общий режим отметок), `done` (только просмотр и повтор). «Завершить покупки» переводит в `done`, сохраняет товары, записки и снимок мест в `lists.places`. «Повторить покупки» создаёт новый список в `planning`.
 - `frontend/app.js` — интерфейс, разбор ввода, оптимистичные изменения, очередь в `localStorage` (`basket-v2`, ключ `current-list`), синхронизация раз в 5 секунд при видимой вкладке. Операции очереди помечены `resource` (`item`, `list`, `store`, `note`).
-- `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`, `stores`, `lists`, `notes`; `GET /api/items` (снимок всех списков, мест и частых покупок), идемпотентные `POST /api/items`, `POST /api/lists`, `POST /api/stores`, `POST /api/notes`.
+- `backend/main.py` — FastAPI + `sqlite3`; таблицы `items`, `frequent`, `operations`, `stores`, `lists`, `notes`, `push_subscriptions`; `GET /api/items` (снимок всех списков, мест и частых покупок), идемпотентные `POST /api/items`, `POST /api/lists`, `POST /api/stores`, `POST /api/notes`, а также `GET /api/push/config`, `POST /api/push/subscribe`, `POST /api/push/unsubscribe`, `GET /api/push/status`. Web Push рассылается через `pywebpush` с VAPID-ключом из `VAPID_PRIVATE_KEY` (в production `/etc/5ka/vapid.env`); при 404/410 подписка удаляется.
 - Записки к группам живут один поход: в активном списке редактируются, при завершении сохраняются в списке, при очистке списка удаляются.
-- `deploy/5ka.service` — systemd-служба от пользователя `opencode`; `deploy/Caddyfile` — блок сайта для Caddy.
+- `deploy/5ka.service` — systemd-служба от пользователя `opencode`, читает `/etc/5ka/vapid.env` через `EnvironmentFile=-`; `deploy/Caddyfile` — блок сайта для Caddy.
 
 ## Где что менять
 
@@ -70,6 +70,7 @@ curl -fsS https://5ka.big-black.store/api/items
 
 ## Последние изменения
 
+- 2026-12-20 — Web Push-уведомления обо всех изменениях выбранного списка, меню «Включить/Отключить уведомления», подписки в SQLite v12, VAPID, версия 1.7.0, кэш `shopping-1.7.0`.
 - 2026-12-20 — в окне «О приложении» дата и время релиза по Москве, версия 1.6.2, кэш `shopping-1.6.2`.
 - 2026-12-19 — имя нового списка по умолчанию «Покупки от дд.мм.гггг», версия 1.6.1, кэш `shopping-1.6.1`.
 - 2026-12-19 — место «Рубль» с иконкой, схема БД v11, версия 1.6.0, кэш `shopping-1.6.1`.
@@ -90,6 +91,7 @@ curl -fsS https://5ka.big-black.store/api/items
 - Нет авторизации: любой посетитель может читать и менять списки, зная адрес сайта; hash не является защитой доступа.
 - При одновременном редактировании одного поля побеждает последняя пришедшая запись.
 - Рекомендуется одна вкладка приложения на устройство; офлайн-очередь хранится в `localStorage` и не синхронизируется между вкладками.
+- Web Push требует HTTPS (или localhost), разрешения уведомлений в браузере и установленного/открытого PWA; один endpoint устройства подписан на один выбранный список.
 
 ## Как обновлять
 

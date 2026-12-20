@@ -26,3 +26,29 @@ self.addEventListener('fetch',event=>{
     }).catch(()=>caches.match(url.pathname).then(hit=>hit || Response.error())))
   }
 })
+self.addEventListener('push',event=>{
+  let data = {}
+  try { data = event.data ? event.data.json() : {} } catch {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Мои покупки',{
+    body: data.body || 'Список изменился',
+    icon: '/192.png',
+    badge: '/192.png',
+    tag: data.tag || 'shopping',
+    data: {url: data.url || '/#/lists'}
+  }))
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  const target = new URL((event.notification.data && event.notification.data.url) || '/#/lists',self.location.origin).href
+  event.waitUntil((async()=>{
+    const windows = await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    for (const client of windows){
+      if (new URL(client.url).origin === self.location.origin){
+        await client.focus()
+        if ('navigate' in client) await client.navigate(target).catch(()=>{})
+        return
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target)
+  })())
+})

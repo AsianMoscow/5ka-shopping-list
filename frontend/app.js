@@ -701,6 +701,76 @@ function repeatCurrent(){
 }
 $('repeatTrip').onclick = repeatCurrent
 
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+function pushKey(value){
+  const padding = '='.repeat((4-value.length%4)%4)
+  const raw = atob((value+padding).replaceAll('-','+').replaceAll('_','/'))
+  return Uint8Array.from(raw,ch=>ch.charCodeAt(0))
+}
+async function refreshNotify(c){
+  const btn = $('notifyBtn')
+  btn.hidden = !c
+  btn.dataset.subscribed = ''
+  if (!c) return
+  btn.disabled = true
+  btn.textContent = 'Уведомления…'
+  if (!pushSupported()){
+    btn.textContent = 'Уведомления не поддерживаются'
+    return
+  }
+  try {
+    const registration = await navigator.serviceWorker.ready
+    const sub = await registration.pushManager.getSubscription()
+    let subscribed = false
+    if (sub){
+      const response = await fetch(`/api/push/status?list=${encodeURIComponent(c.hash)}&endpoint=${encodeURIComponent(sub.endpoint)}`,{cache:'no-store'})
+      subscribed = response.ok && !!(await response.json()).subscribed
+    }
+    if (current()?.hash!==c.hash) return
+    btn.disabled = false
+    btn.dataset.subscribed = subscribed ? '1' : ''
+    btn.textContent = subscribed ? 'Отключить уведомления' : 'Включить уведомления'
+  } catch {
+    if (current()?.hash!==c.hash) return
+    btn.textContent = 'Уведомления недоступны'
+  }
+}
+$('notifyBtn').onclick = async ()=>{
+  const c = current()
+  if (!c) return
+  $('options').close()
+  if (!pushSupported()) return toast('Уведомления не поддерживаются')
+  const btn = $('notifyBtn')
+  try {
+    const registration = await navigator.serviceWorker.ready
+    if (btn.dataset.subscribed){
+      const sub = await registration.pushManager.getSubscription()
+      if (sub){
+        const response = await fetch('/api/push/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({list:c.hash,endpoint:sub.endpoint})})
+        if (!response.ok) throw Error(response.status)
+      }
+      btn.dataset.subscribed = ''
+      toast('Уведомления отключены')
+      return
+    }
+    if (Notification.permission==='denied') return toast('Уведомления запрещены в настройках браузера')
+    if (Notification.permission!=='granted'){
+      const permission = await Notification.requestPermission()
+      if (permission!=='granted') return toast('Разрешите уведомления в браузере')
+    }
+    const config = await fetch('/api/push/config',{cache:'no-store'}).then(r=>r.json())
+    if (!config.publicKey) throw Error('no key')
+    let sub = await registration.pushManager.getSubscription()
+    if (!sub) sub = await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey(config.publicKey)})
+    const keys = sub.toJSON().keys
+    const response = await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({list:c.hash,endpoint:sub.endpoint,p256dh:keys.p256dh,auth:keys.auth})})
+    if (!response.ok) throw Error(response.status)
+    btn.dataset.subscribed = '1'
+    toast('Уведомления включены')
+  } catch {
+    toast('Не удалось изменить уведомления')
+  }
+}
 $('menu').onclick = ()=>{
   const c = current(), inList = !!c
   $('allListsBtn').hidden = !inList
@@ -713,6 +783,7 @@ $('menu').onclick = ()=>{
   $('clearAll').hidden = !inList || c.status==='done'
   $('clearAll').disabled = !inList || !c.items.length
   $('options').showModal()
+  refreshNotify(c)
 }
 $('clearAll').onclick = () => {
   $('options').close()

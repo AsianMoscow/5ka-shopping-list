@@ -1,9 +1,15 @@
 """Run with Playwright and Chromium installed: python tests/mobile.py."""
+import base64
+import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
@@ -12,7 +18,7 @@ from playwright.sync_api import sync_playwright, expect
 def check(browser):
     base = "http://127.0.0.1:8082/"
     phone = browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 360, "height": 780})
-    phone.grant_permissions(["clipboard-read", "clipboard-write"])
+    phone.grant_permissions(["clipboard-read", "clipboard-write", "notifications"])
     page = phone.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -31,7 +37,7 @@ def check(browser):
         assert "no-store" in page.request.get(base + path).headers.get("cache-control", ""), path
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     page.wait_for_function("navigator.serviceWorker.controller !== null")
-    assert "shopping-1.6.2" in page.evaluate("caches.keys()")
+    assert "shopping-1.7.0" in page.evaluate("caches.keys()")
 
     # Share a list directly from its home card.
     home_hash = find("#homeLists .list-open").get_attribute("data-open")
@@ -81,13 +87,36 @@ def check(browser):
     find("#menu").tap()
     find("#aboutBtn").tap()
     expect(find("#about")).to_be_visible()
-    expect(find("#aboutVersion")).to_have_text("1.6.2")
-    expect(find("#aboutRelease")).to_have_text("20.12.2026, 13:02")
+    expect(find("#aboutVersion")).to_have_text("1.7.0")
+    expect(find("#aboutRelease")).to_have_text("20.12.2026, 13:31")
     expect(find("#about")).to_contain_text("Артём Asian")
     expect(find("#about")).to_contain_text("GNU GPL v3.0")
     expect(find(".about-link")).to_have_attribute("href", "https://github.com/AsianMoscow/5ka-shopping-list")
     assert page.evaluate("document.documentElement.scrollWidth") == 360
     find("#about .close").tap()
+
+    # Per-list push notifications toggle with a mocked PushManager.
+    page.evaluate("""() => {
+      window.__pushEnabled = false
+      window.__push = {endpoint:'https://push.example/sub', keys:{p256dh:'test-p256dh',auth:'test-auth'},
+        toJSON(){return {endpoint:this.endpoint,keys:this.keys}}}
+      PushManager.prototype.getSubscription = async () => window.__pushEnabled ? window.__push : null
+      PushManager.prototype.subscribe = async () => { window.__pushEnabled = true; return window.__push }
+      Object.defineProperty(Notification, 'permission', {value:'granted', configurable:true})
+      Notification.requestPermission = async () => 'granted'
+    }""")
+    find("#menu").tap()
+    expect(find("#notifyBtn")).to_have_text("Включить уведомления")
+    find("#notifyBtn").tap()
+    expect(find("#toast")).to_contain_text("Уведомления включены")
+    status = page.request.get(base + f"api/push/status?list={list_hash}&endpoint=https%3A%2F%2Fpush.example%2Fsub").json()
+    assert status["subscribed"] is True
+    find("#menu").tap()
+    expect(find("#notifyBtn")).to_have_text("Отключить уведомления")
+    find("#notifyBtn").tap()
+    expect(find("#toast")).to_contain_text("Уведомления отключены")
+    status = page.request.get(base + f"api/push/status?list={list_hash}&endpoint=https%3A%2F%2Fpush.example%2Fsub").json()
+    assert status["subscribed"] is False
 
     # Notes and places still work inside a list.
     unassigned_card = find(".card").filter(has_text="Без магазина")
@@ -331,6 +360,55 @@ def check(browser):
     find("#cancelList").tap()
     expect(find("#home")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth") == 360
+
+    # Web Push delivery: expired endpoint (410) receives the notification and is removed.
+    received = []
+    class PushOutlet(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            if length:
+                self.rfile.read(length)
+            received.append(self.path)
+            self.send_response(410)
+            self.end_headers()
+        def log_message(self, *args):
+            pass
+    outlet = ThreadingHTTPServer(("127.0.0.1", 0), PushOutlet)
+    threading.Thread(target=outlet.serve_forever, daemon=True).start()
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        push_list = secrets.token_hex(8)
+        headers = {"Content-Type": "application/json"}
+        response = page.request.post(base + "api/lists", headers=headers,
+            data=json.dumps({"id": secrets.token_hex(12), "action": "create", "list": push_list, "title": "Push-тест"}))
+        assert response.ok
+        p256dh = base64.urlsafe_b64encode(ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).rstrip(b"=").decode()
+        auth_key = base64.urlsafe_b64encode(secrets.token_bytes(16)).rstrip(b"=").decode()
+        endpoint = f"http://127.0.0.1:{outlet.server_address[1]}/push"
+        response = page.request.post(base + "api/push/subscribe", headers=headers,
+            data=json.dumps({"list": push_list, "endpoint": endpoint, "p256dh": p256dh, "auth": auth_key}))
+        assert response.json() == {"subscribed": True}
+        response = page.request.post(base + "api/items", headers=headers, data=json.dumps({
+            "id": secrets.token_hex(12), "list": push_list, "action": "add",
+            "items": [{"id": secrets.token_hex(12), "name": "Молоко", "qty": 1, "unit": "шт",
+                       "category": 1, "bought": False, "store": 0}]}))
+        assert response.ok
+        deadline = time.time() + 10
+        while not received and time.time() < deadline:
+            time.sleep(0.05)
+        assert received, "push was not delivered"
+        subscribed = True
+        while subscribed and time.time() < deadline + 5:
+            subscribed = page.request.get(base + "api/push/status",
+                params={"list": push_list, "endpoint": endpoint}).json()["subscribed"]
+            if subscribed:
+                time.sleep(0.05)
+        assert subscribed is False
+    finally:
+        outlet.shutdown()
+        outlet.server_close()
     assert not errors, errors
 
 

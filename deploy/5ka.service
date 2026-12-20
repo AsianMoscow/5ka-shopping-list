@@ -9,6 +9,7 @@ Group=opencode
 StateDirectory=shopping
 Environment=LIST_DB=/var/lib/shopping/list.sqlite
 Environment=EXAMPLES=0
+EnvironmentFile=-/etc/5ka/vapid.env
 ExecStart=/opt/projects/5ka/.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 Restart=on-failure
 NoNewPrivileges=yes
