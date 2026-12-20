@@ -810,6 +810,7 @@ for (const strip of [$('chips'), $('stores')]){
   },{passive:false})
 }
 $('aboutVersion').textContent = self.APP_VERSION
+$('aboutRelease').textContent = new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(self.APP_RELEASE_AT))
 renderPlaces()
 applyRoute()
 sync()

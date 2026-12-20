@@ -1,1 +1,2 @@
-self.APP_VERSION = '1.6.1'
+self.APP_VERSION = '1.6.2'
+self.APP_RELEASE_AT = '2026-12-20T13:02:42+03:00'
