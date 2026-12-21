@@ -86,6 +86,10 @@
   <button class="close" aria-label="Закрыть">×</button><h2 id="listDialogTitle">Новый список</h2>
   <form id="listForm">
     <label>Название списка<input id="listTitle" required maxlength="60" autocomplete="off" placeholder="Например, Для мамы"></label>
+    <div id="carryOffer" hidden>
+      <label><input type="checkbox" id="carryItems"><span id="carryLabel"></span></label>
+      <ul id="carryPreview" tabindex="0" aria-labelledby="carryLabel"></ul>
+    </div>
     <div class="fields">
       <button type="button" id="cancelList">Отмена</button>
       <button class="primary">Сохранить</button>

@@ -601,6 +601,7 @@ const defaultListName = ()=>{
   const now = new Date(), pad = value => String(value).padStart(2,'0')
   return `Покупки от ${pad(now.getDate())}.${pad(now.getMonth()+1)}.${now.getFullYear()}`
 }
+let carrySource, carryIds
 function openListDialog(mode){
   const c = current()
   if (mode==='rename' && !c) return
@@ -608,6 +609,19 @@ function openListDialog(mode){
   $('listDialogTitle').textContent = mode==='rename'?'Переименовать список':'Новый список'
   $('listTitle').value = mode==='rename' ? c.title : defaultListName()
   $('listTitle').setCustomValidity('')
+  const source = mode==='create' && lists.reduce((last,list)=>
+    !last || Date.parse(list.created_at)>Date.parse(last.created_at) ? list : last, null)
+  const pending = source ? source.items.filter(item=>!item.bought) : []
+  carrySource = source?.hash
+  carryIds = new Set(pending.map(item=>item.id))
+  $('carryItems').checked = false
+  $('carryOffer').hidden = !pending.length
+  $('carryLabel').textContent = pending.length ? `Добавить некупленные товары из «${source.title}» (${pending.length})` : ''
+  $('carryPreview').replaceChildren(...pending.map(item=>{
+    const li = document.createElement('li')
+    li.textContent = `${item.name} — ${amount(item)}`
+    return li
+  }))
   $('listDialog').showModal()
   $('listTitle').focus()
 }
@@ -632,9 +646,21 @@ $('listForm').onsubmit = e=>{
     return
   }
   const hash = newHash()
-  const list = {hash,title,status:'planning',created_at:new Date().toISOString().slice(0,19)+'Z',finished_at:null,places:null,items:[],notes:{}}
+  const source = $('carryItems').checked && lists.find(l=>l.hash===carrySource)
+  const items = source ? source.items.filter(i=>carryIds.has(i.id) && !i.bought).map(item=>{
+    let store = item.store ?? 0
+    if (store && source.status==='done' && !places.some(p=>p.id===store)){
+      const old = source.places?.find(p=>p.id===store)
+      store = places.find(p=>p.name.toLowerCase()===old?.name.toLowerCase())?.id ?? 0
+    }
+    return {...item,id:uid(),store,bought:0}
+  }) : []
+  const list = {hash,title,status:'planning',created_at:new Date().toISOString().slice(0,19)+'Z',finished_at:null,places:null,items,notes:{}}
   lists.unshift(list)
   queue.push({id:uid(),resource:'list',action:'create',list:hash,title})
+  for (let start=0; start<items.length; start+=5000){
+    queue.push({id:uid(),resource:'item',action:'add',list:hash,items:items.slice(start,start+5000).map(i=>({...i}))})
+  }
   save()
   location.hash = '#/list/'+hash
   sync()
